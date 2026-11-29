@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import Logo from '@/components/Logo';
 
 // Change this if you want a different public contact address.
-const CONTACT_EMAIL = 'zryanarkan2027@gmail.com';
+const CONTACT_EMAIL = 'derbysport8@gmail.com';
 const UPDATED = '٢٢ی تشرینی دووەمی ٢٠٢٦';
 
 export type InfoPageId = 'about' | 'privacy' | 'contact';
