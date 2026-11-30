@@ -10,7 +10,7 @@ import ResultsTicker from '@/components/ResultsTicker';
 import MatchDetails from '@/components/MatchDetails';
 import AdminPanel from '@/components/AdminPanel';
 import FeaturedStreams, { type FeaturedItem } from '@/components/FeaturedStream';
-import { FEATURED_SLOTS, cleanChannelName } from '@/data/featured';
+import { FEATURED_SLOTS, cleanChannelName, cleanServerName } from '@/data/featured';
 import {
   leaguePageById,
   leaguePageByPath,
@@ -96,14 +96,19 @@ function MainApp({ leaguePage }: { leaguePage?: LeaguePage }) {
       FEATURED_SLOTS.map(async (slot): Promise<FeaturedItem> => {
         try {
           const data = await getStreamData(slot.id);
-          const first = data?.streams?.[0];
+          const streams = data?.streams ?? [];
+          // The channel name is saved in platform_name; older rows kept it in the first link's name
+          const title =
+            cleanChannelName(data?.platform_name) ||
+            cleanChannelName(streams[0]?.name) ||
+            slot.fallbackTitle;
           return {
             id: slot.id,
-            title: cleanChannelName(first?.name) || slot.fallbackTitle,
-            url: first?.url || data?.stream_url || '',
+            title,
+            servers: streams.map((s) => ({ name: cleanServerName(s.name, title), url: s.url })),
           };
         } catch {
-          return { id: slot.id, title: slot.fallbackTitle, url: '' };
+          return { id: slot.id, title: slot.fallbackTitle, servers: [] };
         }
       })
     ).then((list) => {
