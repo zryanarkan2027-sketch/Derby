@@ -1,38 +1,30 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Hls from 'hls.js';
 import type { StreamLink } from '@/data/streamUrls';
-import { classifyStream } from '@/data/streamKinds';
-import HlsPlayer from '@/components/HlsPlayer';
 import { ShieldCheck, Radio, Play, RefreshCw } from 'lucide-react';
 
 interface VideoPlayerProps {
-  /** Old single-link prop (still supported) */
   streamUrl?: string;
-  /** New: several links for one match */
   streams?: StreamLink[];
   matchTitle: string;
-  /** Optional, used for the poster before playing */
   homeName?: string;
   awayName?: string;
-  /** Any element, e.g. <TeamLogo ... /> */
   homeLogo?: ReactNode;
   awayLogo?: ReactNode;
   timeLabel?: string;
-  /** Called once when the visitor presses play (used to count views) */
   onPlay?: () => void;
 }
 
-/** Turns YouTube watch/live/short links into embed links. Only http(s) is allowed. */
 function normalizeUrl(raw?: string): string | null {
   const url = (raw || '').trim();
   if (!url) return null;
   if (!/^https?:\/\//i.test(url)) return null;
-  if (classifyStream(url) === 'blocked') return null; // cannot play inside the page
 
   const yt = url.match(
     /(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
   );
   if (yt && yt[1]) {
-    return `https://www.youtube.com/embed/${yt[1]}?rel=0`;
+    return `https://youtube.com{yt[1]}?rel=0`;
   }
   return url;
 }
@@ -40,6 +32,55 @@ function normalizeUrl(raw?: string): string | null {
 function withAutoplay(url: string): string {
   if (!/youtube\.com\/embed\//.test(url)) return url;
   return url.includes('?') ? `${url}&autoplay=1` : `${url}?autoplay=1`;
+}
+
+function isHlsStream(url: string): boolean {
+  return /\.m3u8(\?|$)/i.test(url);
+}
+
+function HlsVideoPlayer({ src, title }: { src: string; title: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    let hls: Hls | null = null;
+
+    if (Hls.isSupported()) {
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: true,
+      });
+      hls.loadSource(src);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        video.play().catch(() => {});
+      });
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = src;
+      video.addEventListener('loadedmetadata', () => {
+        video.play().catch(() => {});
+      });
+    }
+
+    return () => {
+      if (hls) {
+        hls.destroy();
+      }
+    };
+  }, [src]);
+
+  return (
+    <video
+      ref={videoRef}
+      title={title}
+      className="absolute inset-0 w-full h-full bg-black"
+      controls
+      autoPlay
+      playsInline
+    />
+  );
 }
 
 export default function VideoPlayer({
@@ -74,7 +115,6 @@ export default function VideoPlayer({
 
   return (
     <div className="mb-3">
-      {/* Header row */}
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-accent-400" />
@@ -90,16 +130,15 @@ export default function VideoPlayer({
         )}
       </div>
 
-      {/* 16:9 player */}
       <div
         className="relative w-full overflow-hidden rounded-xl border border-white/10 bg-bg-900 shadow-2xl"
         style={{ aspectRatio: '16/9' }}
       >
         {hasStream && current && started ? (
-          classifyStream(current.url) === 'hls' ? (
-            <HlsPlayer
+          isHlsStream(current.url) ? (
+            <HlsVideoPlayer
               key={`${active}-${reloadKey}`}
-              url={current.url}
+              src={current.url}
               title={`${matchTitle} - ${current.name}`}
             />
           ) : (
@@ -116,12 +155,11 @@ export default function VideoPlayer({
           )
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
-            {/* Pitch lines */}
             <svg
               className="absolute inset-0 w-full h-full opacity-[0.07] pointer-events-none"
               viewBox="0 0 800 450"
               fill="none"
-              xmlns="http://www.w3.org/2000/svg"
+              xmlns="http://w3.org"
               preserveAspectRatio="xMidYMid slice"
             >
               <rect x="30" y="25" width="740" height="400" rx="8" stroke="#C6F432" strokeWidth="3" />
@@ -133,7 +171,6 @@ export default function VideoPlayer({
             </svg>
 
             <div className="relative z-10 flex flex-col items-center text-center gap-3 sm:gap-4 w-full max-w-lg">
-              {/* Teams */}
               {homeName && awayName ? (
                 <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
                   <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
@@ -185,7 +222,6 @@ export default function VideoPlayer({
         )}
       </div>
 
-      {/* Link picker + refresh */}
       {hasStream && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {links.length > 1 &&
