@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { StreamLink } from '@/data/streamUrls';
-import { classifyStream } from '@/data/streamKinds';
-import HlsPlayer from '@/components/HlsPlayer';
+import { isDirectMediaUrl } from '@/data/featured';
 import { ShieldCheck, Radio, Play, RefreshCw } from 'lucide-react';
 
 interface VideoPlayerProps {
@@ -26,7 +25,7 @@ function normalizeUrl(raw?: string): string | null {
   const url = (raw || '').trim();
   if (!url) return null;
   if (!/^https?:\/\//i.test(url)) return null;
-  if (classifyStream(url) === 'blocked') return null; // cannot play inside the page
+  if (isDirectMediaUrl(url)) return null; // cannot play inside an iframe
 
   const yt = url.match(
     /(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
@@ -96,24 +95,16 @@ export default function VideoPlayer({
         style={{ aspectRatio: '16/9' }}
       >
         {hasStream && current && started ? (
-          classifyStream(current.url) === 'hls' ? (
-            <HlsPlayer
-              key={`${active}-${reloadKey}`}
-              url={current.url}
-              title={`${matchTitle} - ${current.name}`}
-            />
-          ) : (
-            <iframe
-              key={`${active}-${reloadKey}`}
-              src={withAutoplay(current.url)}
-              title={`${matchTitle} - ${current.name}`}
-              className="absolute inset-0 w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-              style={{ border: 0 }}
-            />
-          )
+          <iframe
+            key={`${active}-${reloadKey}`}
+            src={withAutoplay(current.url)}
+            title={`${matchTitle} - ${current.name}`}
+            className="absolute inset-0 w-full h-full"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            style={{ border: 0 }}
+          />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
             {/* Pitch lines */}
