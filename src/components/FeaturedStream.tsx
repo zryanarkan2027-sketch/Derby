@@ -1,18 +1,16 @@
 import { useState } from 'react';
-import { Tv, Play, RefreshCw } from 'lucide-react';
+import { Tv, Play } from 'lucide-react';
 import { incrementClickCount } from '@/data/streamUrls';
-import { classifyStream } from '@/data/streamKinds';
-import HlsPlayer from '@/components/HlsPlayer';
-
-export interface FeaturedServer {
-  name: string;
-  url: string;
-}
+import { isDirectMediaUrl } from '@/data/featured';
 
 export interface FeaturedItem {
   id: string;
   title: string;
-  servers: FeaturedServer[];
+  url: string;
+}
+
+function isPlayable(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim()) && !isDirectMediaUrl(url);
 }
 
 function withAutoplay(url: string): string {
@@ -20,64 +18,35 @@ function withAutoplay(url: string): string {
   return url.includes('?') ? `${url}&autoplay=1` : `${url}?autoplay=1`;
 }
 
-function Playback({ url, title }: { url: string; title: string }) {
-  if (classifyStream(url) === 'hls') {
-    return <HlsPlayer url={url.trim()} title={title} />;
-  }
-  return (
-    <iframe
-      src={withAutoplay(url.trim())}
-      title={title}
-      className="w-full h-full border-0"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-      allowFullScreen
-      referrerPolicy="strict-origin-when-cross-origin"
-    />
-  );
-}
-
 /**
- * One big player for all featured channels.
- * - channel names are buttons under the title (one tap switches the channel)
- * - a channel can have several servers: if one stops, the visitor picks another
- * The video loads only after the visitor taps "play", and every start is counted.
+ * One big player for all featured channels. The channel names are small buttons
+ * under the title: one tap switches the channel. The video loads only after the
+ * visitor taps "play", and every start is counted for that channel.
  */
 export default function FeaturedStreams({ items }: { items: FeaturedItem[] | null }) {
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [serverIdx, setServerIdx] = useState(0);
   const [started, setStarted] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
 
   if (items === null) {
     return <div className="glass-card mb-6 aspect-video max-h-[460px] animate-pulse" />;
   }
 
-  // Keep only servers that can really play; hide channels without any
-  const channels = items
-    .map((i) => ({ ...i, servers: i.servers.filter((s) => classifyStream(s.url) !== 'blocked') }))
-    .filter((i) => i.servers.length > 0);
+  const channels = items.filter((i) => isPlayable(i.url));
   if (channels.length === 0) return null;
 
   const current = channels.find((c) => c.id === activeId) ?? channels[0];
-  const safeIdx = Math.min(serverIdx, current.servers.length - 1);
-  const server = current.servers[safeIdx];
+  const embed = current.url.trim();
 
   const play = () => {
     incrementClickCount(current.id);
     setStarted(true);
   };
 
-  const selectChannel = (id: string) => {
+  const select = (id: string) => {
     if (id === current.id) return;
     setActiveId(id);
-    setServerIdx(0);
     // If the player is already running, the new channel starts right away
     if (started) incrementClickCount(id);
-  };
-
-  const selectServer = (index: number) => {
-    setServerIdx(index);
-    setReloadKey((k) => k + 1);
   };
 
   return (
@@ -100,7 +69,7 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
           {channels.map((c) => (
             <button
               key={c.id}
-              onClick={() => selectChannel(c.id)}
+              onClick={() => select(c.id)}
               aria-pressed={c.id === current.id}
               dir="auto"
               className={
@@ -117,10 +86,14 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
 
       <div className="relative w-full aspect-video max-h-[460px] bg-black">
         {started ? (
-          <Playback
-            key={`${current.id}-${safeIdx}-${reloadKey}`}
-            url={server.url}
-            title={`${current.title} - ${server.name || `سێرڤەری ${safeIdx + 1}`}`}
+          <iframe
+            key={current.id}
+            src={withAutoplay(embed)}
+            title={current.title}
+            className="w-full h-full border-0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
           />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
@@ -152,44 +125,6 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
           </div>
         )}
       </div>
-
-      {(current.servers.length > 1 || started) && (
-        <div className="px-4 py-3 border-t border-white/5 bg-bg-800/40">
-          <div className="flex flex-wrap items-center gap-2">
-            {current.servers.length > 1 &&
-              current.servers.map((s, i) => (
-                <button
-                  key={`${s.url}-${i}`}
-                  onClick={() => selectServer(i)}
-                  aria-pressed={i === safeIdx}
-                  dir="auto"
-                  className={
-                    i === safeIdx
-                      ? 'px-4 py-1.5 rounded-full text-xs font-bold bg-accent-500'
-                      : 'px-4 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
-                  }
-                >
-                  {s.name || `سێرڤەری ${i + 1}`}
-                </button>
-              ))}
-            {started && (
-              <button
-                onClick={() => setReloadKey((k) => k + 1)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                تازەکردنەوە
-              </button>
-            )}
-          </div>
-          {started && (
-            <p className="mt-2 text-[11px] text-slatey-400">
-              ئەگەر پەخشەکە وەستا، تازەی بکەرەوە
-              {current.servers.length > 1 ? ' یان سێرڤەرێکی تر هەڵبژێرە.' : '.'}
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }
