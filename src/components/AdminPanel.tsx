@@ -10,7 +10,7 @@ import {
 } from '@/data/streamUrls';
 import { signIn, signOut, getAccessToken } from '@/data/adminAuth';
 import Logo from '@/components/Logo';
-import { FEATURED_SLOTS, isFeaturedId, cleanChannelName } from '@/data/featured';
+import { FEATURED_SLOTS, isFeaturedId, cleanChannelName, isDirectMediaUrl } from '@/data/featured';
 import {
   Lock, Save, Search, Loader2, CheckCircle, ArrowRight,
   AlertCircle, MousePointerClick, Youtube, LogOut, Plus, Trash2, Link2, Eye,
@@ -190,6 +190,14 @@ export default function AdminPanel() {
           .map((l) => ({ name: l.name.trim(), url: l.url.trim() }))
           .filter((l) => l.url.length > 0)
           .map((l) => ({ name: l.name || 'پلاتفۆرمی فەرمی', url: l.url }));
+
+    if (streams.some((l) => isDirectMediaUrl(l.url))) {
+      setSaveError(
+        'A stream link is a direct video file (.m3u8 / .mp4). It cannot play inside the page. Use a YouTube live link or an official embed link.'
+      );
+      setSaving(false);
+      return;
+    }
 
     if ([...streams, ...affiliates].some((l) => !/^https?:\/\//i.test(l.url))) {
       setSaveError('Every link must start with https://');
@@ -564,7 +572,9 @@ export default function AdminPanel() {
           {FEATURED_SLOTS.map((slot, idx) => {
             const d = streamDataMap[slot.id];
             const channelName = cleanChannelName(d?.streams?.[0]?.name) || slot.fallbackTitle;
-            const hasLink = !!(d?.streams?.[0]?.url || d?.stream_url);
+            const firstUrl = d?.streams?.[0]?.url || d?.stream_url || '';
+            const hasLink = !!firstUrl;
+            const unplayable = hasLink && isDirectMediaUrl(firstUrl);
             const editingThis = editingId === slot.id;
             return (
               <div key={slot.id} className="glass-card p-4 border border-live-500/30">
@@ -579,6 +589,11 @@ export default function AdminPanel() {
                       Views: {d?.click_count || 0}
                     </span>
                     {!hasLink && <span className="text-[10px] text-slatey-400">No link set</span>}
+                    {unplayable && (
+                      <span className="text-[10px] text-live-400">
+                        Not playable (direct video file) - hidden on the site
+                      </span>
+                    )}
                   </div>
                   {!editingThis && (
                     <button
@@ -592,6 +607,9 @@ export default function AdminPanel() {
                 {editingThis && (
                   <div className="space-y-2 pt-2">
                     {renderLinksEditor('streams', 1, true, false)}
+                    <p className="text-[11px] text-slatey-400" dir="ltr">
+                      Works: YouTube live / watch links and official embed links. Does not work: direct .m3u8 / .mp4 files.
+                    </p>
                     <div className="flex gap-2">
                       <button
                         onClick={() => handleSave(slot.id)}
@@ -708,6 +726,9 @@ export default function AdminPanel() {
                           Stream links (first one opens by default)
                         </label>
                         {renderLinksEditor('streams', MAX_LINKS, true, true)}
+                        <p className="text-[11px] text-slatey-400 mt-1" dir="ltr">
+                          Works: YouTube live / watch links and official embed links. Does not work: direct .m3u8 / .mp4 files.
+                        </p>
                       </div>
 
                       <div>
