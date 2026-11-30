@@ -174,6 +174,8 @@ export async function getStreamData(matchId: string): Promise<StreamData | undef
 export interface StreamUpdate {
   streams: StreamLink[];
   affiliates: StreamLink[];
+  /** Featured channels only: the channel name (stored in platform_name) */
+  channelName?: string;
 }
 
 // Admin only (requires a signed-in session)
@@ -212,7 +214,7 @@ export async function setStreamData(
       stream_url: streams[0]?.url ?? '',
       streams,
       affiliate_url: affiliates[0]?.url ?? '',
-      platform_name: affiliates[0]?.name ?? '',
+      platform_name: data.channelName !== undefined ? data.channelName.trim() : (affiliates[0]?.name ?? ''),
       affiliates,
       updated_at: new Date().toISOString(),
     }),
