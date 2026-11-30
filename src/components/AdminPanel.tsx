@@ -10,8 +10,7 @@ import {
 } from '@/data/streamUrls';
 import { signIn, signOut, getAccessToken } from '@/data/adminAuth';
 import Logo from '@/components/Logo';
-import { FEATURED_SLOTS, isFeaturedId, cleanChannelName, cleanServerName } from '@/data/featured';
-import { classifyStream, describeBlocked } from '@/data/streamKinds';
+import { FEATURED_SLOTS, isFeaturedId, cleanChannelName, isDirectMediaUrl } from '@/data/featured';
 import {
   Lock, Save, Search, Loader2, CheckCircle, ArrowRight,
   AlertCircle, MousePointerClick, Youtube, LogOut, Plus, Trash2, Link2, Eye,
@@ -23,7 +22,6 @@ interface LinkRow {
 }
 
 interface EditState {
-  channelName: string;
   streams: LinkRow[];
   affiliates: LinkRow[];
 }
@@ -68,7 +66,6 @@ export default function AdminPanel() {
   const [streamDataMap, setStreamDataMap] = useState<Record<string, StreamData>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editState, setEditState] = useState<EditState>({
-    channelName: '',
     streams: [{ ...EMPTY_LINK }],
     affiliates: [{ ...EMPTY_LINK }],
   });
@@ -156,36 +153,24 @@ export default function AdminPanel() {
   const startEdit = (matchId: string) => {
     const existing = streamDataMap[matchId];
     const featuredSlot = isFeaturedId(matchId);
-    const existingStreams = existing?.streams ?? [];
-
-    let channelName = '';
-    let streams: LinkRow[];
-    if (featuredSlot) {
-      // New rows keep the channel name in platform_name; older rows kept it in the first link's name
-      channelName =
-        cleanChannelName(existing?.platform_name) || cleanChannelName(existingStreams[0]?.name);
-      streams =
-        existingStreams.length > 0
-          ? existingStreams.map((s) => ({ name: cleanServerName(s.name, channelName), url: s.url }))
-          : [{ ...EMPTY_LINK }];
-    } else {
-      streams =
-        existingStreams.length > 0
-          ? existingStreams.map((s) => ({ name: s.name, url: s.url }))
-          : [{ ...EMPTY_LINK }];
-    }
-
+    const streams: LinkRow[] =
+      existing?.streams && existing.streams.length > 0
+        ? existing.streams.map((s) => ({
+            name: featuredSlot ? cleanChannelName(s.name) : s.name,
+            url: s.url,
+          }))
+        : [{ ...EMPTY_LINK }];
     const affiliates: LinkRow[] =
       existing?.affiliates && existing.affiliates.length > 0
         ? existing.affiliates.map((s) => ({ name: s.name, url: s.url }))
         : [{ ...EMPTY_LINK }];
     setEditingId(matchId);
-    setEditState({ channelName, streams, affiliates });
+    setEditState({ streams, affiliates });
   };
 
   const cancelEdit = () => {
     setEditingId(null);
-    setEditState({ channelName: '', streams: [{ ...EMPTY_LINK }], affiliates: [{ ...EMPTY_LINK }] });
+    setEditState({ streams: [{ ...EMPTY_LINK }], affiliates: [{ ...EMPTY_LINK }] });
   };
 
   const handleSave = async (matchId: string) => {
@@ -206,9 +191,10 @@ export default function AdminPanel() {
           .filter((l) => l.url.length > 0)
           .map((l) => ({ name: l.name || 'پلاتفۆرمی فەرمی', url: l.url }));
 
-    const blocked = streams.find((l) => classifyStream(l.url) === 'blocked');
-    if (blocked) {
-      setSaveError(describeBlocked(blocked.url));
+    if (streams.some((l) => isDirectMediaUrl(l.url))) {
+      setSaveError(
+        'A stream link is a direct video file (.m3u8 / .mp4). It cannot play inside the page. Use a YouTube live link or an official embed link.'
+      );
       setSaving(false);
       return;
     }
@@ -220,18 +206,14 @@ export default function AdminPanel() {
     }
 
     try {
-      await setStreamData(matchId, {
-        streams,
-        affiliates,
-        channelName: isFeatured ? editState.channelName.trim() : undefined,
-      });
+      await setStreamData(matchId, { streams, affiliates });
       setStreamDataMap((prev) => ({
         ...prev,
         [matchId]: {
           stream_url: streams[0]?.url ?? '',
           streams,
           affiliate_url: affiliates[0]?.url ?? '',
-          platform_name: isFeatured ? editState.channelName.trim() : (affiliates[0]?.name ?? ''),
+          platform_name: affiliates[0]?.name ?? '',
           affiliates,
           click_count: prev[matchId]?.click_count || 0,
           views: prev[matchId]?.views || 0,
@@ -346,13 +328,7 @@ export default function AdminPanel() {
 
   // ---------- small UI helpers ----------
   // showNames: show the name field. allowMulti: show add / remove buttons.
-  const renderLinksEditor = (
-    kind: ListKind,
-    max: number,
-    showNames: boolean,
-    allowMulti: boolean,
-    serverNames = false
-  ) => (
+  const renderLinksEditor = (kind: ListKind, max: number, showNames: boolean, allowMulti: boolean) => (
     <div className="space-y-2">
       {editState[kind].map((link, i) => (
         <div key={i} className="flex items-center gap-2">
@@ -363,11 +339,9 @@ export default function AdminPanel() {
               onChange={(e) => updateRow(kind, i, 'name', e.target.value)}
               placeholder={
                 kind === 'streams'
-                  ? serverNames
-                    ? `ناوی سێرڤەر (سێرڤەری ${i + 1})`
-                    : allowMulti
-                      ? `ناو (لینکی ${i + 1})`
-                      : 'Channel name (e.g. Real Madrid TV)'
+                  ? allowMulti
+                    ? `ناو (لینکی ${i + 1})`
+                    : 'Channel name (e.g. Real Madrid TV)'
                   : 'ناو (DAZN, beIN...)'
               }
               className={`${
@@ -597,15 +571,10 @@ export default function AdminPanel() {
         <div className="space-y-3 mb-5">
           {FEATURED_SLOTS.map((slot, idx) => {
             const d = streamDataMap[slot.id];
-            const servers = d?.streams ?? [];
-            const channelName =
-              cleanChannelName(d?.platform_name) ||
-              cleanChannelName(servers[0]?.name) ||
-              slot.fallbackTitle;
-            const firstUrl = servers[0]?.url || d?.stream_url || '';
+            const channelName = cleanChannelName(d?.streams?.[0]?.name) || slot.fallbackTitle;
+            const firstUrl = d?.streams?.[0]?.url || d?.stream_url || '';
             const hasLink = !!firstUrl;
-            const playableCount = servers.filter((s) => classifyStream(s.url) !== 'blocked').length;
-            const unplayable = hasLink && playableCount === 0;
+            const unplayable = hasLink && isDirectMediaUrl(firstUrl);
             const editingThis = editingId === slot.id;
             return (
               <div key={slot.id} className="glass-card p-4 border border-live-500/30">
@@ -620,12 +589,9 @@ export default function AdminPanel() {
                       Views: {d?.click_count || 0}
                     </span>
                     {!hasLink && <span className="text-[10px] text-slatey-400">No link set</span>}
-                    {servers.length > 1 && (
-                      <span className="text-[10px] text-slatey-400">Servers: {servers.length}</span>
-                    )}
                     {unplayable && (
                       <span className="text-[10px] text-live-400">
-                        Not playable - hidden on the site (check the link / allowed hosts)
+                        Not playable (direct video file) - hidden on the site
                       </span>
                     )}
                   </div>
@@ -640,20 +606,9 @@ export default function AdminPanel() {
                 </div>
                 {editingThis && (
                   <div className="space-y-2 pt-2">
-                    <input
-                      type="text"
-                      value={editState.channelName}
-                      onChange={(e) => setEditState((s) => ({ ...s, channelName: e.target.value }))}
-                      placeholder="Channel name (e.g. Real Madrid TV)"
-                      dir="auto"
-                      className="w-full bg-bg-600 border border-white/5 rounded-lg px-4 py-2 text-sm text-white placeholder:text-slatey-400"
-                    />
-                    <label className="block text-xs text-slatey-400">
-                      Servers (if one stops, visitors can switch to another)
-                    </label>
-                    {renderLinksEditor('streams', MAX_LINKS, true, true, true)}
+                    {renderLinksEditor('streams', 1, true, false)}
                     <p className="text-[11px] text-slatey-400" dir="ltr">
-                      Works: YouTube links, embed links, and .m3u8 links from allowed hosts (see src/data/streamHosts.ts).
+                      Works: YouTube live / watch links and official embed links. Does not work: direct .m3u8 / .mp4 files.
                     </p>
                     <div className="flex gap-2">
                       <button
@@ -772,7 +727,7 @@ export default function AdminPanel() {
                         </label>
                         {renderLinksEditor('streams', MAX_LINKS, true, true)}
                         <p className="text-[11px] text-slatey-400 mt-1" dir="ltr">
-                          Works: YouTube links, embed links, and .m3u8 links from allowed hosts (see src/data/streamHosts.ts).
+                          Works: YouTube live / watch links and official embed links. Does not work: direct .m3u8 / .mp4 files.
                         </p>
                       </div>
 
