@@ -1,16 +1,11 @@
 import { useState } from 'react';
 import { Tv, Play } from 'lucide-react';
 import { incrementClickCount } from '@/data/streamUrls';
-import { isDirectMediaUrl } from '@/data/featured';
 
 export interface FeaturedItem {
   id: string;
   title: string;
   url: string;
-}
-
-function isPlayable(url: string): boolean {
-  return /^https?:\/\//i.test(url.trim()) && !isDirectMediaUrl(url);
 }
 
 function withAutoplay(url: string): string {
@@ -19,44 +14,27 @@ function withAutoplay(url: string): string {
 }
 
 /**
- * One big player for all featured channels. The channel names are small buttons
- * under the title: one tap switches the channel. The video loads only after the
- * visitor taps "play", and every start is counted for that channel.
+ * One featured channel. It loads only after the visitor taps "play",
+ * which also lets us count how many people actually watch it.
  */
-export default function FeaturedStreams({ items }: { items: FeaturedItem[] | null }) {
-  const [activeId, setActiveId] = useState<string | null>(null);
+function FeaturedStream({ id, title, url }: FeaturedItem) {
   const [started, setStarted] = useState(false);
+  const embed = /^https?:\/\//i.test(url.trim()) ? url.trim() : null;
 
-  if (items === null) {
-    return <div className="glass-card mb-6 aspect-video max-h-[460px] animate-pulse" />;
-  }
-
-  const channels = items.filter((i) => isPlayable(i.url));
-  if (channels.length === 0) return null;
-
-  const current = channels.find((c) => c.id === activeId) ?? channels[0];
-  const embed = current.url.trim();
-
-  const play = () => {
-    incrementClickCount(current.id);
+  const start = () => {
+    if (!embed) return;
+    incrementClickCount(id);
     setStarted(true);
   };
 
-  const select = (id: string) => {
-    if (id === current.id) return;
-    setActiveId(id);
-    // If the player is already running, the new channel starts right away
-    if (started) incrementClickCount(id);
-  };
-
   return (
-    <div className="glass-card overflow-hidden border border-white/10 mb-6">
+    <div className="glass-card overflow-hidden border border-white/10 min-w-0">
       <div className="flex items-center justify-between gap-3 px-4 py-3 bg-bg-800/80 border-b border-white/5">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2.5 h-2.5 rounded-full bg-live-500 animate-pulse shrink-0" />
           <Tv className="w-4 h-4 text-accent-400 shrink-0" />
           <span className="text-sm font-bold text-white truncate" dir="auto">
-            {current.title}
+            {title}
           </span>
         </div>
         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-live-500/15 text-live-400 shrink-0">
@@ -64,32 +42,11 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
         </span>
       </div>
 
-      {channels.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-white/5 bg-bg-800/40">
-          {channels.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => select(c.id)}
-              aria-pressed={c.id === current.id}
-              dir="auto"
-              className={
-                c.id === current.id
-                  ? 'px-4 py-1.5 rounded-full text-xs font-bold bg-accent-500'
-                  : 'px-4 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
-              }
-            >
-              {c.title}
-            </button>
-          ))}
-        </div>
-      )}
-
       <div className="relative w-full aspect-video max-h-[460px] bg-black">
-        {started ? (
+        {started && embed ? (
           <iframe
-            key={current.id}
             src={withAutoplay(embed)}
-            title={current.title}
+            title={title}
             className="w-full h-full border-0"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowFullScreen
@@ -112,10 +69,10 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
 
             <div className="relative z-10 flex flex-col items-center gap-3 text-center max-w-full">
               <p className="text-white font-bold text-base sm:text-lg truncate max-w-full" dir="auto">
-                {current.title}
+                {title}
               </p>
               <button
-                onClick={play}
+                onClick={start}
                 className="flex items-center gap-3 px-6 py-3 rounded-full bg-accent-500 hover:bg-accent-400 font-bold text-sm sm:text-base accent-glow transition-colors"
               >
                 <Play className="w-5 h-5 fill-current" />
@@ -125,6 +82,23 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** All featured channels: one full-width box, or two side by side on wide screens. */
+export default function FeaturedStreams({ items }: { items: FeaturedItem[] | null }) {
+  if (items === null) {
+    return <div className="glass-card mb-6 aspect-video max-h-[460px] animate-pulse" />;
+  }
+  const active = items.filter((i) => /^https?:\/\//i.test(i.url.trim()));
+  if (active.length === 0) return null;
+
+  return (
+    <div className={`grid gap-4 mb-6 ${active.length > 1 ? 'md:grid-cols-2' : ''}`}>
+      {active.map((item) => (
+        <FeaturedStream key={item.id} {...item} />
+      ))}
     </div>
   );
 }
