@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import { Tv, Play } from 'lucide-react';
 import { incrementClickCount } from '@/data/streamUrls';
+import { isDirectMediaUrl } from '@/data/featured';
 
 export interface FeaturedItem {
   id: string;
   title: string;
   url: string;
+}
+
+function isPlayable(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim()) && !isDirectMediaUrl(url);
 }
 
 function withAutoplay(url: string): string {
@@ -14,17 +19,22 @@ function withAutoplay(url: string): string {
 }
 
 /**
- * One featured channel. It loads only after the visitor taps "play",
- * which also lets us count how many people actually watch it.
+ * One featured channel. It loads only after the visitor taps "play" (which also lets us
+ * count views). Only one channel plays at a time: starting another one stops this one.
  */
-function FeaturedStream({ id, title, url }: FeaturedItem) {
-  const [started, setStarted] = useState(false);
-  const embed = /^https?:\/\//i.test(url.trim()) ? url.trim() : null;
+function FeaturedStream({
+  id,
+  title,
+  url,
+  playing,
+  onStart,
+}: FeaturedItem & { playing: boolean; onStart: () => void }) {
+  const embed = isPlayable(url) ? url.trim() : null;
 
   const start = () => {
     if (!embed) return;
     incrementClickCount(id);
-    setStarted(true);
+    onStart();
   };
 
   return (
@@ -43,7 +53,7 @@ function FeaturedStream({ id, title, url }: FeaturedItem) {
       </div>
 
       <div className="relative w-full aspect-video max-h-[460px] bg-black">
-        {started && embed ? (
+        {playing && embed ? (
           <iframe
             src={withAutoplay(embed)}
             title={title}
@@ -88,16 +98,22 @@ function FeaturedStream({ id, title, url }: FeaturedItem) {
 
 /** All featured channels: one full-width box, or two side by side on wide screens. */
 export default function FeaturedStreams({ items }: { items: FeaturedItem[] | null }) {
+  const [playingId, setPlayingId] = useState<string | null>(null);
   if (items === null) {
     return <div className="glass-card mb-6 aspect-video max-h-[460px] animate-pulse" />;
   }
-  const active = items.filter((i) => /^https?:\/\//i.test(i.url.trim()));
+  const active = items.filter((i) => isPlayable(i.url));
   if (active.length === 0) return null;
 
   return (
     <div className={`grid gap-4 mb-6 ${active.length > 1 ? 'md:grid-cols-2' : ''}`}>
       {active.map((item) => (
-        <FeaturedStream key={item.id} {...item} />
+        <FeaturedStream
+          key={item.id}
+          {...item}
+          playing={playingId === item.id}
+          onStart={() => setPlayingId(item.id)}
+        />
       ))}
     </div>
   );
