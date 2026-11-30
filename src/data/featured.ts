@@ -23,3 +23,12 @@ export function cleanChannelName(name?: string | null): string {
   const n = (name || '').trim();
   return /^لینکی\s*[\d٠-٩]+$/.test(n) ? '' : n;
 }
+
+/**
+ * Direct video files and HLS playlists (.m3u8, .mp4 ...) cannot play inside an <iframe>:
+ * the browser shows an empty player. Only embeddable players (for example YouTube) work.
+ */
+export function isDirectMediaUrl(url: string): boolean {
+  const u = (url || '').trim();
+  return /\.(m3u8|mp4|m4v|webm|mkv|ts|mpd|flv)(\?|#|$)/i.test(u) || /m3u8/i.test(u);
+}
