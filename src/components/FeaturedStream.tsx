@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { Tv, Play } from 'lucide-react';
+import { Tv, Play, RefreshCw } from 'lucide-react';
 import { incrementClickCount } from '@/data/streamUrls';
-import { isDirectMediaUrl } from '@/data/featured';
+import { classifyStream } from '@/data/streamKinds';
+import HlsPlayer from '@/components/HlsPlayer';
+
+export interface FeaturedServer {
+  name: string;
+  url: string;
+}
 
 export interface FeaturedItem {
   id: string;
   title: string;
-  url: string;
-}
-
-function isPlayable(url: string): boolean {
-  return /^https?:\/\//i.test(url.trim()) && !isDirectMediaUrl(url);
+  servers: FeaturedServer[];
 }
 
 function withAutoplay(url: string): string {
@@ -18,33 +20,74 @@ function withAutoplay(url: string): string {
   return url.includes('?') ? `${url}&autoplay=1` : `${url}?autoplay=1`;
 }
 
-/**
- * One featured channel. It loads only after the visitor taps "play" (which also lets us
- * count views). Only one channel plays at a time: starting another one stops this one.
- */
-function FeaturedStream({
-  id,
-  title,
-  url,
-  playing,
-  onStart,
-}: FeaturedItem & { playing: boolean; onStart: () => void }) {
-  const embed = isPlayable(url) ? url.trim() : null;
+function Playback({ url, title }: { url: string; title: string }) {
+  if (classifyStream(url) === 'hls') {
+    return <HlsPlayer url={url.trim()} title={title} />;
+  }
+  return (
+    <iframe
+      src={withAutoplay(url.trim())}
+      title={title}
+      className="w-full h-full border-0"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+      allowFullScreen
+      referrerPolicy="strict-origin-when-cross-origin"
+    />
+  );
+}
 
-  const start = () => {
-    if (!embed) return;
-    incrementClickCount(id);
-    onStart();
+/**
+ * One big player for all featured channels.
+ * - channel names are buttons under the title (one tap switches the channel)
+ * - a channel can have several servers: if one stops, the visitor picks another
+ * The video loads only after the visitor taps "play", and every start is counted.
+ */
+export default function FeaturedStreams({ items }: { items: FeaturedItem[] | null }) {
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [serverIdx, setServerIdx] = useState(0);
+  const [started, setStarted] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  if (items === null) {
+    return <div className="glass-card mb-6 aspect-video max-h-[460px] animate-pulse" />;
+  }
+
+  // Keep only servers that can really play; hide channels without any
+  const channels = items
+    .map((i) => ({ ...i, servers: i.servers.filter((s) => classifyStream(s.url) !== 'blocked') }))
+    .filter((i) => i.servers.length > 0);
+  if (channels.length === 0) return null;
+
+  const current = channels.find((c) => c.id === activeId) ?? channels[0];
+  const safeIdx = Math.min(serverIdx, current.servers.length - 1);
+  const server = current.servers[safeIdx];
+
+  const play = () => {
+    incrementClickCount(current.id);
+    setStarted(true);
+  };
+
+  const selectChannel = (id: string) => {
+    if (id === current.id) return;
+    setActiveId(id);
+    setServerIdx(0);
+    // If the player is already running, the new channel starts right away
+    if (started) incrementClickCount(id);
+  };
+
+  const selectServer = (index: number) => {
+    setServerIdx(index);
+    setReloadKey((k) => k + 1);
   };
 
   return (
-    <div className="glass-card overflow-hidden border border-white/10 min-w-0">
+    <div className="glass-card overflow-hidden border border-white/10 mb-6">
       <div className="flex items-center justify-between gap-3 px-4 py-3 bg-bg-800/80 border-b border-white/5">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2.5 h-2.5 rounded-full bg-live-500 animate-pulse shrink-0" />
           <Tv className="w-4 h-4 text-accent-400 shrink-0" />
           <span className="text-sm font-bold text-white truncate" dir="auto">
-            {title}
+            {current.title}
           </span>
         </div>
         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-live-500/15 text-live-400 shrink-0">
@@ -52,15 +95,32 @@ function FeaturedStream({
         </span>
       </div>
 
+      {channels.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-white/5 bg-bg-800/40">
+          {channels.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => selectChannel(c.id)}
+              aria-pressed={c.id === current.id}
+              dir="auto"
+              className={
+                c.id === current.id
+                  ? 'px-4 py-1.5 rounded-full text-xs font-bold bg-accent-500'
+                  : 'px-4 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
+              }
+            >
+              {c.title}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="relative w-full aspect-video max-h-[460px] bg-black">
-        {playing && embed ? (
-          <iframe
-            src={withAutoplay(embed)}
-            title={title}
-            className="w-full h-full border-0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
+        {started ? (
+          <Playback
+            key={`${current.id}-${safeIdx}-${reloadKey}`}
+            url={server.url}
+            title={`${current.title} - ${server.name || `سێرڤەری ${safeIdx + 1}`}`}
           />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
@@ -79,10 +139,10 @@ function FeaturedStream({
 
             <div className="relative z-10 flex flex-col items-center gap-3 text-center max-w-full">
               <p className="text-white font-bold text-base sm:text-lg truncate max-w-full" dir="auto">
-                {title}
+                {current.title}
               </p>
               <button
-                onClick={start}
+                onClick={play}
                 className="flex items-center gap-3 px-6 py-3 rounded-full bg-accent-500 hover:bg-accent-400 font-bold text-sm sm:text-base accent-glow transition-colors"
               >
                 <Play className="w-5 h-5 fill-current" />
@@ -92,29 +152,44 @@ function FeaturedStream({
           </div>
         )}
       </div>
-    </div>
-  );
-}
 
-/** All featured channels: one full-width box, or two side by side on wide screens. */
-export default function FeaturedStreams({ items }: { items: FeaturedItem[] | null }) {
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  if (items === null) {
-    return <div className="glass-card mb-6 aspect-video max-h-[460px] animate-pulse" />;
-  }
-  const active = items.filter((i) => isPlayable(i.url));
-  if (active.length === 0) return null;
-
-  return (
-    <div className={`grid gap-4 mb-6 ${active.length > 1 ? 'md:grid-cols-2' : ''}`}>
-      {active.map((item) => (
-        <FeaturedStream
-          key={item.id}
-          {...item}
-          playing={playingId === item.id}
-          onStart={() => setPlayingId(item.id)}
-        />
-      ))}
+      {(current.servers.length > 1 || started) && (
+        <div className="px-4 py-3 border-t border-white/5 bg-bg-800/40">
+          <div className="flex flex-wrap items-center gap-2">
+            {current.servers.length > 1 &&
+              current.servers.map((s, i) => (
+                <button
+                  key={`${s.url}-${i}`}
+                  onClick={() => selectServer(i)}
+                  aria-pressed={i === safeIdx}
+                  dir="auto"
+                  className={
+                    i === safeIdx
+                      ? 'px-4 py-1.5 rounded-full text-xs font-bold bg-accent-500'
+                      : 'px-4 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
+                  }
+                >
+                  {s.name || `سێرڤەری ${i + 1}`}
+                </button>
+              ))}
+            {started && (
+              <button
+                onClick={() => setReloadKey((k) => k + 1)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                تازەکردنەوە
+              </button>
+            )}
+          </div>
+          {started && (
+            <p className="mt-2 text-[11px] text-slatey-400">
+              ئەگەر پەخشەکە وەستا، تازەی بکەرەوە
+              {current.servers.length > 1 ? ' یان سێرڤەرێکی تر هەڵبژێرە.' : '.'}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
