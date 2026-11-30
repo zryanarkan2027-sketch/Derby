@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { StreamLink } from '@/data/streamUrls';
-import { isDirectMediaUrl } from '@/data/featured';
 import { ShieldCheck, Radio, Play, RefreshCw } from 'lucide-react';
 
 interface VideoPlayerProps {
@@ -25,7 +24,6 @@ function normalizeUrl(raw?: string): string | null {
   const url = (raw || '').trim();
   if (!url) return null;
   if (!/^https?:\/\//i.test(url)) return null;
-  if (isDirectMediaUrl(url)) return null; // cannot play inside an iframe
 
   const yt = url.match(
     /(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
