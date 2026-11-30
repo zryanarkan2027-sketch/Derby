@@ -21,7 +21,13 @@ export function isFeaturedId(id: string): boolean {
 /** Older rows have an automatic name like "لینکی ١": that is not a real channel name. */
 export function cleanChannelName(name?: string | null): string {
   const n = (name || '').trim();
-  return /^لینکی\s*[\d٠-٩]+$/.test(n) ? '' : n;
+  return /^(لینکی|سێرڤەری)\s*[\d٠-٩]+$/.test(n) ? '' : n;
+}
+
+/** Server names are optional: "" means the site shows "سێرڤەری 1", "سێرڤەری 2" ... */
+export function cleanServerName(name: string | undefined, channelTitle: string): string {
+  const n = cleanChannelName(name);
+  return n && n !== channelTitle ? n : '';
 }
 
 /**
