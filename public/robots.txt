@@ -1,1 +1,4 @@
+User-agent: *
+Allow: /
 
+Sitemap: https://derby-gamma.vercel.app/sitemap.xml
