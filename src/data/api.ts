@@ -1,15 +1,13 @@
 import type { Match, MatchStatus, LeagueId, GoalScorer, MatchStats } from '@/data/matches';
-import {
-  iraqiFallbackMatches,
-  allFallbackMatches,
-  APP_TIME_ZONE,
-  getBaghdadDateKey,
-} from '@/data/matches';
+import { iraqiFallbackMatches, APP_TIME_ZONE } from '@/data/matches';
 
-const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
+// Matches are fetched through our Supabase edge function, which calls ESPN
+// once and caches the result, so all visitors share the same cached response.
+const MATCHES_FN_URL = 'https://oojnshatzltixdbvkheg.supabase.co/functions/v1/matches';
+const FETCH_TIMEOUT_MS = 15_000;
 
 // `apiCode` is the standard competition code (football-data.org style);
-// `code` is the matching ESPN league slug used for the actual request.
+// `code` is the matching ESPN league slug (must match LEAGUE_CODES in the edge function).
 const LEAGUES: { apiCode: string; code: string; id: LeagueId; name: string }[] = [
   { apiCode: 'PL', code: 'eng.1', id: 'premier_league', name: 'Premier League' },
   { apiCode: 'PD', code: 'esp.1', id: 'la_liga', name: 'La Liga' },
@@ -27,19 +25,6 @@ const kickoffTimeFormatter = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
   hour12: false,
 });
-
-/**
- * ESPN's `dates` param uses US (Eastern) day boundaries, so the early hours of
- * a Baghdad day belong to the previous ESPN day. Fetching from two days back
- * through tomorrow fully covers Baghdad's yesterday (for the results ticker)
- * and today (for the Today tab), plus tomorrow for the upcoming tab.
- */
-function getEspnDateParams(now: Date = new Date()): string[] {
-  const dayMs = 24 * 60 * 60 * 1000;
-  return [-2, -1, 0, 1].map((offset) =>
-    getBaghdadDateKey(new Date(now.getTime() + offset * dayMs)).replace(/-/g, '')
-  );
-}
 
 interface ESPNTeam {
   id: string;
@@ -103,8 +88,11 @@ interface ESPNEvent {
   venue?: { displayName: string };
 }
 
-interface ESPNScoreboard {
-  events?: ESPNEvent[];
+interface MatchesFunctionResponse {
+  leagues?: { code: string; events: ESPNEvent[] }[];
+  stale?: boolean;
+  fetchedAt?: string;
+  error?: string;
 }
 
 function stateToStatus(state: string): MatchStatus {
@@ -181,22 +169,29 @@ function extractGoals(competition: ESPNCompetition): GoalScorer[] | undefined {
   return goals.length > 0 ? goals : undefined;
 }
 
-function extractCards(competition: ESPNCompetition): [number, number] {
-  if (!competition.details) return [0, 0];
+/** Counts yellow and red cards per side from the match details. */
+function extractCards(competition: ESPNCompetition): {
+  yellow: [number, number];
+  red: [number, number];
+} {
+  const result = { yellow: [0, 0] as [number, number], red: [0, 0] as [number, number] };
+  if (!competition.details) return result;
   const homeId = competition.competitors.find((c) => c.homeAway === 'home')?.id;
   const awayId = competition.competitors.find((c) => c.homeAway === 'away')?.id;
-  let home = 0, away = 0;
+
   for (const d of competition.details) {
-    if (d.yellowCard) {
-      if (d.team.id === homeId) home++;
-      else if (d.team.id === awayId) away++;
-    }
+    const side = d.team.id === homeId ? 0 : d.team.id === awayId ? 1 : -1;
+    if (side === -1) continue;
+    if (d.yellowCard) result.yellow[side]++;
+    if (d.redCard) result.red[side]++;
   }
-  return [home, away];
+  return result;
 }
 
-function transformEvent(event: ESPNEvent, leagueId: LeagueId, leagueName: string): Match {
-  const comp = event.competitions[0];
+function transformEvent(event: ESPNEvent, leagueId: LeagueId, leagueName: string): Match | null {
+  const comp = event.competitions?.[0];
+  if (!comp) return null;
+
   const homeComp = comp.competitors.find((c) => c.homeAway === 'home');
   const awayComp = comp.competitors.find((c) => c.homeAway === 'away');
 
@@ -220,10 +215,10 @@ function transformEvent(event: ESPNEvent, leagueId: LeagueId, leagueName: string
 
   const baseStats = extractStats(comp);
   const goals = extractGoals(comp);
-  const [yellowHome, yellowAway] = extractCards(comp);
+  const cards = extractCards(comp);
 
   const stats: MatchStats | undefined = baseStats
-    ? { ...baseStats, yellowCards: [yellowHome, yellowAway] }
+    ? { ...baseStats, yellowCards: cards.yellow, redCards: cards.red }
     : undefined;
 
   return {
@@ -257,75 +252,49 @@ function transformEvent(event: ESPNEvent, leagueId: LeagueId, leagueName: string
   };
 }
 
-async function fetchLeagueScoreboard(
-  code: string,
-  dateParam: string
-): Promise<ESPNEvent[]> {
-  const url = `${ESPN_BASE}/${code}/scoreboard?dates=${dateParam}&limit=100`;
-  const resp = await fetch(url, { cache: 'no-store' });
-
-  if (!resp.ok) {
-    throw new Error(`${code} ESPN ${resp.status}`);
-  }
-
-  const json: ESPNScoreboard = await resp.json();
-  return json.events || [];
-}
-
 export async function fetchMatches(): Promise<{
   matches: Match[];
   usingFallback: boolean;
   error: string | null;
 }> {
-  const allMatches: Match[] = [];
-  let hadError = false;
-  let errorMsg: string | null = null;
-  const seenIds = new Set<string>();
-  const dateParams = getEspnDateParams();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
-  const requests = LEAGUES.flatMap((league) =>
-    dateParams.map((dateParam) =>
-      fetchLeagueScoreboard(league.code, dateParam).then((events) => ({ league, events }))
-    )
-  );
+  try {
+    const resp = await fetch(MATCHES_FN_URL, { signal: controller.signal });
+    if (!resp.ok) throw new Error(`matches ${resp.status}`);
 
-  const results = await Promise.allSettled(requests);
+    const json: MatchesFunctionResponse = await resp.json();
+    if (!json.leagues) throw new Error(json.error || 'invalid response');
 
-  for (const result of results) {
-    if (result.status === 'rejected') {
-      hadError = true;
-      errorMsg = result.reason instanceof Error ? result.reason.message : 'هەڵەیەک ڕوویدا';
-      continue;
+    const seenIds = new Set<string>();
+    const allMatches: Match[] = [];
+
+    for (const { code, events } of json.leagues) {
+      const league = LEAGUES.find((l) => l.code === code);
+      if (!league) continue;
+      for (const event of events) {
+        const id = `${league.id}-${event.id}`;
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+        const match = transformEvent(event, league.id, league.name);
+        if (match) allMatches.push(match);
+      }
     }
-    const { league, events } = result.value;
-    for (const event of events) {
-      const matchId = `${league.id}-${event.id}`;
-      if (seenIds.has(matchId)) continue;
-      seenIds.add(matchId);
-      allMatches.push(transformEvent(event, league.id, league.name));
-    }
-  }
 
-  if (hadError && allMatches.length === 0) {
     return {
-      matches: allFallbackMatches,
-      usingFallback: true,
-      error: errorMsg,
+      matches: [...allMatches, ...iraqiFallbackMatches],
+      usingFallback: false,
+      error: json.stale ? 'ڕەنگە داتاکان کۆن بن' : null,
     };
-  }
-
-  if (allMatches.length === 0) {
+  } catch {
+    // Never show fake sample matches to real visitors.
     return {
-      matches: allFallbackMatches,
-      usingFallback: true,
-      error: 'هیچ یارییەک بەردەست نەبوو بۆ ئەم ڕۆژانە، پیشاندانی داتای نموونە',
+      matches: [...iraqiFallbackMatches],
+      usingFallback: false,
+      error: 'ئێستا ناتوانین ئەنجامەکان بهێنین، تکایە دواتر هەوڵ بدەرەوە',
     };
+  } finally {
+    clearTimeout(timer);
   }
-
-  const merged = [...allMatches, ...iraqiFallbackMatches];
-  return {
-    matches: merged,
-    usingFallback: hadError,
-    error: hadError ? 'هەندێک خول لەسەر یەک نەگەیشتن — بەشێک لە داتا لەسەر بنکەیەکە' : null,
-  };
 }
