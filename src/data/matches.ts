@@ -103,7 +103,4 @@ export interface Match {
 
 export const iraqiFallbackMatches: Match[] = [];
 
-export const allFallbackMatches: Match[] = [];
-);
-
 export const allFallbackMatches: Match[] = Array.of(...iraqiFallbackMatches);
