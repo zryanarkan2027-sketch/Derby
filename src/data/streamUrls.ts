@@ -26,6 +26,7 @@ interface StreamRow {
   streams?: unknown;
   affiliates?: unknown;
   views?: number | null;
+  visible?: boolean | null;
 }
 
 export interface StreamData {
@@ -37,6 +38,8 @@ export interface StreamData {
   affiliates: StreamLink[];
   /** how many people pressed play on this match */
   views: number;
+  /** shown on the public page (when "Only selected" is ON) */
+  visible: boolean;
 }
 
 function parseLinks(raw: unknown): StreamLink[] {
@@ -130,6 +133,7 @@ function cleanRow(row: StreamRow): StreamData {
     streams,
     affiliates,
     views: row.views || 0,
+    visible: !!row.visible,
   };
 }
 
@@ -137,6 +141,7 @@ function cleanRow(row: StreamRow): StreamData {
 async function fetchRows(filter: string): Promise<StreamRow[]> {
   const base = 'match_id,stream_url,affiliate_url,platform_name,click_count';
   const variants = [
+    `${base},streams,affiliates,views,visible`,
     `${base},streams,affiliates,views`,
     `${base},streams,affiliates`,
     `${base},streams`,
@@ -176,6 +181,8 @@ export interface StreamUpdate {
   affiliates: StreamLink[];
   /** Featured channels only: the channel name (stored in platform_name) */
   channelName?: string;
+  /** set only when it should change (for example the first time links are added) */
+  visible?: boolean;
 }
 
 // Admin only (requires a signed-in session)
@@ -201,24 +208,41 @@ export async function setStreamData(
     return;
   }
 
-  await supabaseFetch('/match_streams', {
-    method: 'POST',
-    admin: true,
-    headers: {
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal',
-    },
-    body: JSON.stringify({
-      match_id: matchId,
-      // the first link of each list is also kept in the older single columns
-      stream_url: streams[0]?.url ?? '',
-      streams,
-      affiliate_url: affiliates[0]?.url ?? '',
-      platform_name: data.channelName !== undefined ? data.channelName.trim() : (affiliates[0]?.name ?? ''),
-      affiliates,
-      updated_at: new Date().toISOString(),
-    }),
-  });
+  const body: Record<string, unknown> = {
+    match_id: matchId,
+    // the first link of each list is also kept in the older single columns
+    stream_url: streams[0]?.url ?? '',
+    streams,
+    affiliate_url: affiliates[0]?.url ?? '',
+    platform_name:
+      data.channelName !== undefined ? data.channelName.trim() : (affiliates[0]?.name ?? ''),
+    affiliates,
+    updated_at: new Date().toISOString(),
+  };
+  if (data.visible !== undefined) body.visible = data.visible;
+
+  const send = () =>
+    supabaseFetch('/match_streams', {
+      method: 'POST',
+      admin: true,
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify(body),
+    });
+
+  try {
+    await send();
+  } catch (err) {
+    // The "visible" column does not exist yet (SQL not run): save the links without it
+    if (err instanceof StreamError && err.status === 400 && 'visible' in body && /visible/i.test(err.message)) {
+      delete body.visible;
+      await send();
+    } else {
+      throw err;
+    }
+  }
 }
 
 // Public counters go through SQL functions, so visitors never get direct write access.
@@ -288,5 +312,89 @@ export async function incrementViewCount(matchId: string): Promise<void> {
     sessionStorage.setItem(key, '1');
   } catch (err) {
     console.error('Failed to count view:', err);
+  }
+}
+
+// ---------- choosing which matches appear on the public page ----------
+
+/** Reads which matches are marked "visible" and whether "Only selected" mode is ON. */
+export async function getVisibility(): Promise<{ onlySelected: boolean; visibleIds: Set<string> }> {
+  try {
+    const resp = await supabaseFetch('/match_streams?select=match_id&visible=eq.true');
+    const rows = (await resp.json()) as { match_id: string }[];
+    const ids = rows.map((r) => r.match_id);
+    return {
+      onlySelected: ids.includes('__SETTINGS__'),
+      visibleIds: new Set(ids.filter((id) => !id.startsWith('__'))),
+    };
+  } catch {
+    // column missing or network problem: show everything
+    return { onlySelected: false, visibleIds: new Set() };
+  }
+}
+
+/** Admin only: turns "Only selected" mode on or off. */
+export async function setOnlySelected(on: boolean): Promise<void> {
+  await supabaseFetch('/match_streams', {
+    method: 'POST',
+    admin: true,
+    headers: {
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates,return=minimal',
+    },
+    body: JSON.stringify({
+      match_id: '__SETTINGS__',
+      stream_url: '',
+      affiliate_url: '',
+      platform_name: 'SETTINGS',
+      visible: on,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+}
+
+/** Admin only: marks matches as shown / hidden on the public page. */
+export async function setMatchesVisible(
+  ids: string[],
+  visible: boolean,
+  existingIds: Set<string>
+): Promise<void> {
+  const existing = ids.filter((id) => existingIds.has(id));
+  const missing = ids.filter((id) => !existingIds.has(id));
+
+  // Existing rows: change only the "visible" column (links are never touched)
+  if (existing.length > 0) {
+    const list = `(${existing.map((id) => `"${id}"`).join(',')})`;
+    await supabaseFetch(`/match_streams?match_id=in.${encodeURIComponent(list)}`, {
+      method: 'PATCH',
+      admin: true,
+      headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ visible, updated_at: new Date().toISOString() }),
+    });
+  }
+
+  // Matches without a row yet: create one (never overwrites an existing row)
+  if (missing.length > 0) {
+    await supabaseFetch('/match_streams', {
+      method: 'POST',
+      admin: true,
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=ignore-duplicates,return=minimal',
+      },
+      body: JSON.stringify(
+        missing.map((id) => ({
+          match_id: id,
+          stream_url: '',
+          affiliate_url: '',
+          platform_name: '',
+          click_count: 0,
+          streams: [],
+          affiliates: [],
+          visible,
+          updated_at: new Date().toISOString(),
+        }))
+      ),
+    });
   }
 }
