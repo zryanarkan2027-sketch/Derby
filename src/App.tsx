@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { type Match, type LeagueFilter, isTodayInBaghdad } from '@/data/matches';
 import { fetchMatches } from '@/data/api';
-import { getStreamData, recordSiteVisit, type StreamLink } from '@/data/streamUrls';
+import { getStreamData, recordSiteVisit, getVisibility, type StreamLink } from '@/data/streamUrls';
 import Header from '@/components/Header';
 import FilterTabs, { type FilterTab } from '@/components/FilterTabs';
 import LeagueFilterBar from '@/components/LeagueFilterBar';
@@ -122,8 +122,11 @@ function MainApp({ leaguePage }: { leaguePage?: LeaguePage }) {
   const loadMatches = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
-    const result = await fetchMatches();
-    setMatches(result.matches);
+    const [result, vis] = await Promise.all([fetchMatches(), getVisibility()]);
+    // "Only selected" mode: the public page shows just the matches chosen in the admin panel
+    setMatches(
+      vis.onlySelected ? result.matches.filter((m) => vis.visibleIds.has(m.id)) : result.matches
+    );
     setUsingFallback(result.usingFallback);
     if (result.error) {
       setErrorMsg(result.error);
