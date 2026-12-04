@@ -4,6 +4,8 @@ import { fetchMatches } from '@/data/api';
 import {
   getAllStreamData,
   setStreamData,
+  setOnlySelected,
+  setMatchesVisible,
   convertToEmbedUrl,
   StreamError,
   type StreamData,
@@ -14,7 +16,7 @@ import { FEATURED_SLOTS, isFeaturedId, cleanChannelName, cleanServerName } from 
 import { classifyStream, describeBlocked } from '@/data/streamKinds';
 import {
   Lock, Save, Search, Loader2, CheckCircle, ArrowRight,
-  AlertCircle, MousePointerClick, Youtube, LogOut, Plus, Trash2, Link2, Eye,
+  AlertCircle, MousePointerClick, Youtube, LogOut, Plus, Trash2, Link2, Eye, EyeOff,
 } from 'lucide-react';
 
 interface LinkRow {
@@ -219,11 +221,17 @@ export default function AdminPanel() {
       return;
     }
 
+    const prevData = streamDataMap[matchId];
+    const hadLinks = (prevData?.streams?.length || 0) > 0 || (prevData?.affiliates?.length || 0) > 0;
+    // first time links are added to a match: show it on the public page automatically
+    const makeVisible = !isFeatured && !hadLinks && (streams.length > 0 || affiliates.length > 0);
+
     try {
       await setStreamData(matchId, {
         streams,
         affiliates,
         channelName: isFeatured ? editState.channelName.trim() : undefined,
+        visible: makeVisible ? true : undefined,
       });
       setStreamDataMap((prev) => ({
         ...prev,
@@ -235,6 +243,7 @@ export default function AdminPanel() {
           affiliates,
           click_count: prev[matchId]?.click_count || 0,
           views: prev[matchId]?.views || 0,
+          visible: makeVisible ? true : !!prev[matchId]?.visible,
         },
       }));
       setEditingId(null);
@@ -248,6 +257,57 @@ export default function AdminPanel() {
       );
     }
     setSaving(false);
+  };
+
+  // ---------- which matches the public page shows ----------
+  const onlySelected = !!streamDataMap['__SETTINGS__']?.visible;
+
+  const blankRow = (visible: boolean): StreamData => ({
+    stream_url: '',
+    affiliate_url: '',
+    platform_name: '',
+    click_count: 0,
+    streams: [],
+    affiliates: [],
+    views: 0,
+    visible,
+  });
+
+  const applyVisible = async (ids: string[], visible: boolean) => {
+    if (ids.length === 0) return;
+    setSaveError(null);
+    try {
+      await setMatchesVisible(ids, visible, new Set(Object.keys(streamDataMap)));
+      setStreamDataMap((prev) => {
+        const next = { ...prev };
+        for (const id of ids) next[id] = { ...(next[id] ?? blankRow(visible)), visible };
+        return next;
+      });
+    } catch (err) {
+      setSaveError(
+        err instanceof StreamError
+          ? `Error (${err.status}): ${err.message}. Did you run add_visible.sql in Supabase?`
+          : 'Failed to update'
+      );
+    }
+  };
+
+  const toggleOnlySelected = async () => {
+    setSaveError(null);
+    const next = !onlySelected;
+    try {
+      await setOnlySelected(next);
+      setStreamDataMap((prev) => ({
+        ...prev,
+        __SETTINGS__: { ...(prev['__SETTINGS__'] ?? blankRow(next)), platform_name: 'SETTINGS', visible: next },
+      }));
+    } catch (err) {
+      setSaveError(
+        err instanceof StreamError
+          ? `Error (${err.status}): ${err.message}. Did you run add_visible.sql in Supabase?`
+          : 'Failed to update'
+      );
+    }
   };
 
   const goHome = () => {
@@ -678,6 +738,48 @@ export default function AdminPanel() {
           })}
         </div>
 
+        {/* What the public page shows */}
+        <div className="glass-card p-4 mb-4 border border-accent-500/20">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-white">Public page</p>
+              <p className="text-[11px] text-slatey-400" dir="ltr">
+                {onlySelected
+                  ? 'Visitors see only the matches marked "On site".'
+                  : 'Visitors see ALL matches. Turn on "Only selected" to show just your chosen matches.'}
+              </p>
+            </div>
+            <button
+              onClick={toggleOnlySelected}
+              aria-pressed={onlySelected}
+              className={
+                onlySelected
+                  ? 'px-4 py-2 rounded-lg text-xs font-bold bg-accent-500'
+                  : 'px-4 py-2 rounded-lg text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
+              }
+            >
+              {onlySelected ? 'Only selected: ON' : 'Only selected: OFF'}
+            </button>
+          </div>
+          <div className="flex items-center gap-2 mt-3 flex-wrap">
+            <span className="text-[11px] text-slatey-400">
+              On site: {matches.filter((m) => streamDataMap[m.id]?.visible).length}
+            </span>
+            <button
+              onClick={() => applyVisible(filtered.map((m) => m.id), true)}
+              className="px-3 py-1.5 rounded-lg bg-bg-600 hover:bg-bg-500 text-xs text-slatey-300 hover:text-white transition-colors"
+            >
+              Show all in this list
+            </button>
+            <button
+              onClick={() => applyVisible(filtered.map((m) => m.id), false)}
+              className="px-3 py-1.5 rounded-lg bg-bg-600 hover:bg-bg-500 text-xs text-slatey-300 hover:text-white transition-colors"
+            >
+              Hide all in this list
+            </button>
+          </div>
+        </div>
+
         {/* Day tabs */}
         <div className="flex items-center gap-2 mb-3 overflow-x-auto no-scrollbar">
           {DAY_TABS.map((t) => (
@@ -732,10 +834,14 @@ export default function AdminPanel() {
               const affiliateList = data?.affiliates || [];
               const hasAny = streamCount > 0 || affiliateList.length > 0;
               const clickCount = data?.click_count || 0;
+              const isShown = !!data?.visible;
               const isEditing = editingId === match.id;
               const justSaved = savedId === match.id;
               return (
-                <div key={match.id} className="glass-card p-4">
+                <div
+                  key={match.id}
+                  className={`glass-card p-4 ${onlySelected && !isShown ? 'opacity-60' : ''}`}
+                >
                   <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       {matchStatusBadge(match.status)}
@@ -816,12 +922,27 @@ export default function AdminPanel() {
                         ))}
                         {!hasAny && <span>No link set</span>}
                       </div>
-                      <button
-                        onClick={() => startEdit(match.id)}
-                        className="px-3 py-1.5 rounded-lg bg-bg-600 hover:bg-bg-500 text-xs text-white shrink-0"
-                      >
-                        {justSaved ? 'Saved' : hasAny ? 'Edit' : 'Add Link'}
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => applyVisible([match.id], !isShown)}
+                          aria-pressed={isShown}
+                          title={isShown ? 'Shown on the public page' : 'Hidden from the public page'}
+                          className={
+                            isShown
+                              ? 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-500/15 text-accent-400 hover:bg-accent-500/25 text-xs font-medium transition-colors'
+                              : 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bg-600 text-slatey-400 hover:bg-bg-500 hover:text-white text-xs transition-colors'
+                          }
+                        >
+                          {isShown ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          {isShown ? 'On site' : 'Hidden'}
+                        </button>
+                        <button
+                          onClick={() => startEdit(match.id)}
+                          className="px-3 py-1.5 rounded-lg bg-bg-600 hover:bg-bg-500 text-xs text-white"
+                        >
+                          {justSaved ? 'Saved' : hasAny ? 'Edit' : 'Add Link'}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
