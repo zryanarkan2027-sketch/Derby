@@ -18,7 +18,7 @@ import {
   Lock, Save, Search, Loader2, CheckCircle, ArrowRight,
   AlertCircle, MousePointerClick, Youtube, LogOut, Plus, Trash2, Link2, Eye, EyeOff,
 } from 'lucide-react';
-
+import MatchesSchedule from '@/components/MatchesSchedule';
 interface LinkRow {
   name: string;
   url: string;
@@ -950,7 +950,7 @@ export default function AdminPanel() {
             })}
           </div>
         )}
-      </div>
-    </div>
+       <MatchesSchedule />
+     </div>
   );
 }
