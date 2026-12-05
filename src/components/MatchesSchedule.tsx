@@ -24,18 +24,20 @@ export default function MatchesSchedule() {
   ];
 
   // سەرچاوە بێبەرامبەرەکانی ESPN بۆ هەموو وەرزشەکان
+      const domain = ['https://', 'site.api.', 'espn.com', '/apis/site/v2/sports/'].join('');
+
   const endpoints = [
-    { sport: 'Soccer', league: 'Premier League', url: 'https://espn.com' },
-    { sport: 'Soccer', league: 'La Liga', url: 'https://espn.com' },
-    { sport: 'Soccer', league: 'Serie A', url: 'https://espn.com' },
-    { sport: 'Soccer', league: 'Bundesliga', url: 'https://espn.com' },
-    { sport: 'Soccer', league: 'Ligue 1', url: 'https://espn.com' },
-    { sport: 'Soccer', league: 'Champions League', url: 'https://espn.com' },
-    { sport: 'Tennis', league: 'ATP Tennis', url: 'https://espn.com' },
-    { sport: 'Tennis', league: 'WTA Tennis', url: 'https://espn.com' },
-    { sport: 'Basketball', league: 'NBA', url: 'https://espn.com' },
-    { sport: 'Golf', league: 'PGA Tour', url: 'https://espn.com' },
-    { sport: 'Motorsport', league: 'Formula 1', url: 'https://espn.com' },
+    { sport: 'Soccer', league: 'Premier League', path: 'soccer/eng.1/scoreboard' },
+    { sport: 'Soccer', league: 'La Liga', path: 'soccer/esp.1/scoreboard' },
+    { sport: 'Soccer', league: 'Serie A', path: 'soccer/ita.1/scoreboard' },
+    { sport: 'Soccer', league: 'Bundesliga', path: 'soccer/ger.1/scoreboard' },
+    { sport: 'Soccer', league: 'Ligue 1', path: 'soccer/fra.1/scoreboard' },
+    { sport: 'Soccer', league: 'Champions League', path: 'soccer/uefa.champions/scoreboard' },
+    { sport: 'Tennis', league: 'ATP Tennis', path: 'tennis/atp/scoreboard' },
+    { sport: 'Tennis', league: 'WTA Tennis', path: 'tennis/wta/scoreboard' },
+    { sport: 'Basketball', league: 'NBA', path: 'basketball/nba/scoreboard' },
+    { sport: 'Golf', league: 'PGA Tour', path: 'golf/pga/scoreboard' },
+    { sport: 'Motorsport', league: 'Formula 1', path: 'racing/f1/scoreboard' },
   ];
 
   // بەروار بە شێوازی YYYYMMDD بۆ ESPN
@@ -74,7 +76,7 @@ export default function MatchesSchedule() {
       await Promise.all(
         endpoints.map(async (item) => {
           try {
-            const res = await fetch(`${item.url}?dates=${dateParam}`);
+          const res = await fetch(`${domain}${item.path}?dates=${dateParam}`);
             const data = await res.json();
             if (data.events && Array.isArray(data.events)) {
               data.events.forEach((ev: any) => {
