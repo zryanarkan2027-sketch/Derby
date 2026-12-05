@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 
 interface MatchEvent {
-  idEvent: string;
-  strSport: string;
-  strLeague: string;
-  strEvent: string;
-  strTime: string;
+  id: string;
+  sport: string;
+  league: string;
+  title: string;
+  time: string;
 }
 
 export default function MatchesSchedule() {
@@ -18,59 +18,92 @@ export default function MatchesSchedule() {
     { id: 'All', label: 'هەمووی' },
     { id: 'Soccer', label: 'تۆپی پێ' },
     { id: 'Tennis', label: 'تێنس' },
-    { id: 'Golf', label: 'گۆڵف' },
     { id: 'Basketball', label: 'باسکە' },
+    { id: 'Golf', label: 'گۆڵف' },
     { id: 'Motorsport', label: 'ماتۆڕسکیلسواری' },
-    { id: 'Cycling', label: 'پاسکیلسواری' },
   ];
 
-  const getTargetDate = (dayType: 'today' | 'tomorrow'): string => {
+  // سەرچاوە بێبەرامبەرەکانی ESPN بۆ هەموو وەرزشەکان
+  const endpoints = [
+    { sport: 'Soccer', league: 'Premier League', url: 'https://espn.com' },
+    { sport: 'Soccer', league: 'La Liga', url: 'https://espn.com' },
+    { sport: 'Soccer', league: 'Serie A', url: 'https://espn.com' },
+    { sport: 'Soccer', league: 'Bundesliga', url: 'https://espn.com' },
+    { sport: 'Soccer', league: 'Ligue 1', url: 'https://espn.com' },
+    { sport: 'Soccer', league: 'Champions League', url: 'https://espn.com' },
+    { sport: 'Tennis', league: 'ATP Tennis', url: 'https://espn.com' },
+    { sport: 'Tennis', league: 'WTA Tennis', url: 'https://espn.com' },
+    { sport: 'Basketball', league: 'NBA', url: 'https://espn.com' },
+    { sport: 'Golf', league: 'PGA Tour', url: 'https://espn.com' },
+    { sport: 'Motorsport', league: 'Formula 1', url: 'https://espn.com' },
+  ];
+
+  // بەروار بە شێوازی YYYYMMDD بۆ ESPN
+  const getTargetDateFormatted = (dayType: 'today' | 'tomorrow'): string => {
     const date = new Date();
     if (dayType === 'tomorrow') {
       date.setDate(date.getDate() + 1);
     }
-    return date.toISOString().split('T')[0];
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}${month}${day}`;
   };
 
-  const formatToBaghdadTime = (utcTime?: string): string => {
-    if (!utcTime) return 'کات دیاری نەکراوە';
-    const [hours, minutes] = utcTime.split(':');
-    if (!hours || !minutes) return utcTime;
-
-    let baghdadHour = (parseInt(hours, 10) + 3) % 24;
-    const period = baghdadHour >= 12 ? 'PM' : 'AM';
-    baghdadHour = baghdadHour % 12 || 12;
-    return `${baghdadHour.toString().padStart(2, '0')}:${minutes} ${period}`;
+  // گۆڕینی کات بۆ کاتی هەولێر و بەغدا
+  const formatToBaghdadTime = (isoDateString: string): string => {
+    try {
+      const date = new Date(isoDateString);
+      return date.toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Baghdad',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+    } catch {
+      return 'کات دیاری نەکراوە';
+    }
   };
 
   useEffect(() => {
-    const fetchMatches = async () => {
+    const fetchAllSports = async () => {
       setLoading(true);
-      const targetDate = getTargetDate(selectedDay);
-      const base = 'https://thesportsdb.com';
-const path = '/api/v1/json/3/';
-const endpoint = 'eventsday.php?d=';
-const url = base + path + endpoint + targetDate;
+      const dateParam = getTargetDateFormatted(selectedDay);
+      const allEvents: MatchEvent[] = [];
 
-      try {
-        const response = await fetch(url);
-        const data = await response.json();
-        setMatches(data.events || []);
-      } catch (error) {
-        console.error('Error fetching matches:', error);
-        setMatches([]);
-      } finally {
-        setLoading(false);
-      }
+      await Promise.all(
+        endpoints.map(async (item) => {
+          try {
+            const res = await fetch(`${item.url}?dates=${dateParam}`);
+            const data = await res.json();
+            if (data.events && Array.isArray(data.events)) {
+              data.events.forEach((ev: any) => {
+                allEvents.push({
+                  id: `${item.league}-${ev.id}`,
+                  sport: item.sport,
+                  league: item.league,
+                  title: ev.name || ev.shortName,
+                  time: formatToBaghdadTime(ev.date),
+                });
+              });
+            }
+          } catch (err) {
+            console.error(`Failed fetching ${item.league}`, err);
+          }
+        })
+      );
+
+      setMatches(allEvents);
+      setLoading(false);
     };
 
-    fetchMatches();
+    fetchAllSports();
   }, [selectedDay]);
 
   const filteredMatches =
     selectedSport === 'All'
       ? matches
-      : matches.filter((m) => m.strSport === selectedSport);
+      : matches.filter((m) => m.sport === selectedSport);
 
   return (
     <div className="mt-8 bg-[#111827] border border-gray-800 rounded-xl p-6 text-white">
@@ -137,23 +170,23 @@ const url = base + path + endpoint + targetDate;
         <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
           {filteredMatches.map((match) => (
             <div
-              key={match.idEvent}
+              key={match.id}
               className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-[#0b0f19] border border-gray-800/80 rounded-lg p-3.5 hover:border-gray-700 transition gap-2"
             >
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-gray-800 text-[#a3e635]">
-                    {match.strSport}
+                    {match.sport}
                   </span>
-                  <span className="text-xs text-gray-400">{match.strLeague}</span>
+                  <span className="text-xs text-gray-400">{match.league}</span>
                 </div>
                 <h3 className="text-sm font-semibold text-gray-100">
-                  {match.strEvent}
+                  {match.title}
                 </h3>
               </div>
 
               <div className="text-xs font-mono bg-[#111827] border border-gray-800 px-3 py-1.5 rounded text-[#a3e635]">
-                {formatToBaghdadTime(match.strTime)}
+                {match.time}
               </div>
             </div>
           ))}
@@ -162,4 +195,3 @@ const url = base + path + endpoint + targetDate;
     </div>
   );
 }
-
