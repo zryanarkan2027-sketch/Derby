@@ -47,7 +47,7 @@ export default function MatchesSchedule() {
     const fetchMatches = async () => {
       setLoading(true);
       const targetDate = getTargetDate(selectedDay);
-      const url = `https://thesportsdb.com{targetDate}`;
+      const url = 'https://thesportsdb.com' + targetDate;
 
       try {
         const response = await fetch(url);
