@@ -27,12 +27,6 @@ export default function MatchesSchedule() {
       const domain = ['https://', 'site.api.', 'espn.com', '/apis/site/v2/sports/'].join('');
 
   const endpoints = [
-    { sport: 'Soccer', league: 'Premier League', path: 'soccer/eng.1/scoreboard' },
-    { sport: 'Soccer', league: 'La Liga', path: 'soccer/esp.1/scoreboard' },
-    { sport: 'Soccer', league: 'Serie A', path: 'soccer/ita.1/scoreboard' },
-    { sport: 'Soccer', league: 'Bundesliga', path: 'soccer/ger.1/scoreboard' },
-    { sport: 'Soccer', league: 'Ligue 1', path: 'soccer/fra.1/scoreboard' },
-    { sport: 'Soccer', league: 'Champions League', path: 'soccer/uefa.champions/scoreboard' },
     { sport: 'Tennis', league: 'ATP Tennis', path: 'tennis/atp/scoreboard' },
     { sport: 'Tennis', league: 'WTA Tennis', path: 'tennis/wta/scoreboard' },
     { sport: 'Basketball', league: 'NBA', path: 'basketball/nba/scoreboard' },
