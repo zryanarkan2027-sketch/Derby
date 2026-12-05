@@ -62,7 +62,7 @@ export default function MatchesSchedule() {
   const translateToKurdish = async (text: string): Promise<string> => {
     try {
       const cleanedText = text.replace(' at ', ' بەرامبەر ').replace(' vs ', ' بەرامبەر ');
-      const gBase = ['https://', 'https://googleapis.com', '/translate_a/single'].join('');
+      const gBase = ['https://', 'translate.', 'googleapis.com', '/translate_a/single'].join('');
       const url = `${gBase}?client=gtx&sl=en&tl=ckb&dt=t&q=${encodeURIComponent(cleanedText)}`;
       const res = await fetch(url);
       const data = await res.json();
