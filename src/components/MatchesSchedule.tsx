@@ -3,8 +3,9 @@ import React, { useState, useEffect } from 'react';
 interface MatchEvent {
   id: string;
   sport: string;
-  league: string;
-  title: string;
+  sportKu: string;
+  leagueKu: string;
+  titleKu: string;
   time: string;
 }
 
@@ -22,18 +23,16 @@ export default function MatchesSchedule() {
     { id: 'Motorsport', label: 'ماتۆڕسکیلسواری' },
   ];
 
-  // سەرچاوە بێبەرامبەرەکانی ESPN بۆ هەموو وەرزشەکان
-      const domain = ['https://', 'site.api.', 'espn.com', '/apis/site/v2/sports/'].join('');
+  const domain = ['https://', 'site.api.', 'espn.com', '/apis/site/v2/sports/'].join('');
 
   const endpoints = [
-    { sport: 'Tennis', league: 'ATP Tennis', path: 'tennis/atp/scoreboard' },
-    { sport: 'Tennis', league: 'WTA Tennis', path: 'tennis/wta/scoreboard' },
-    { sport: 'Basketball', league: 'NBA', path: 'basketball/nba/scoreboard' },
-    { sport: 'Golf', league: 'PGA Tour', path: 'golf/pga/scoreboard' },
-    { sport: 'Motorsport', league: 'Formula 1', path: 'racing/f1/scoreboard' },
+    { sport: 'Tennis', sportKu: 'تێنس', leagueKu: 'تێنسی پیاوان (ATP)', path: 'tennis/atp/scoreboard' },
+    { sport: 'Tennis', sportKu: 'تێنس', leagueKu: 'تێنسی خانمان (WTA)', path: 'tennis/wta/scoreboard' },
+    { sport: 'Basketball', sportKu: 'باسکە', leagueKu: 'خولی باسکەی ئەمریکی (NBA)', path: 'basketball/nba/scoreboard' },
+    { sport: 'Golf', sportKu: 'گۆڵف', leagueKu: 'پاڵەوانێتی گۆڵف (PGA)', path: 'golf/pga/scoreboard' },
+    { sport: 'Motorsport', sportKu: 'ماتۆڕسکیلسواری', leagueKu: 'فۆرمولا ١ (Formula 1)', path: 'racing/f1/scoreboard' },
   ];
 
-  // بەروار بە شێوازی YYYYMMDD بۆ ESPN
   const getTargetDateFormatted = (dayType: 'today' | 'tomorrow'): string => {
     const date = new Date();
     if (dayType === 'tomorrow') {
@@ -45,7 +44,6 @@ export default function MatchesSchedule() {
     return `${year}${month}${day}`;
   };
 
-  // گۆڕینی کات بۆ کاتی هەولێر و بەغدا
   const formatToBaghdadTime = (isoDateString: string): string => {
     try {
       const date = new Date(isoDateString);
@@ -60,6 +58,23 @@ export default function MatchesSchedule() {
     }
   };
 
+  // وەرگێڕانی خۆکاری ناوی یاری و پاڵەوانێتییەکان بۆ کوردی
+  const translateToKurdish = async (text: string): Promise<string> => {
+    try {
+      const cleanedText = text.replace(' at ', ' بەرامبەر ').replace(' vs ', ' بەرامبەر ');
+      const gBase = ['https://', 'https://googleapis.com', '/translate_a/single'].join('');
+      const url = `${gBase}?client=gtx&sl=en&tl=ckb&dt=t&q=${encodeURIComponent(cleanedText)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data && data[0]) {
+        return data[0].map((item: any) => item[0]).join('');
+      }
+      return cleanedText;
+    } catch {
+      return text;
+    }
+  };
+
   useEffect(() => {
     const fetchAllSports = async () => {
       setLoading(true);
@@ -69,21 +84,24 @@ export default function MatchesSchedule() {
       await Promise.all(
         endpoints.map(async (item) => {
           try {
-          const res = await fetch(`${domain}${item.path}?dates=${dateParam}`);
+            const res = await fetch(`${domain}${item.path}?dates=${dateParam}`);
             const data = await res.json();
             if (data.events && Array.isArray(data.events)) {
-              data.events.forEach((ev: any) => {
+              for (const ev of data.events) {
+                const rawTitle = ev.name || ev.shortName || '';
+                const translatedTitle = await translateToKurdish(rawTitle);
                 allEvents.push({
-                  id: `${item.league}-${ev.id}`,
+                  id: `${item.leagueKu}-${ev.id}`,
                   sport: item.sport,
-                  league: item.league,
-                  title: ev.name || ev.shortName,
+                  sportKu: item.sportKu,
+                  leagueKu: item.leagueKu,
+                  titleKu: translatedTitle,
                   time: formatToBaghdadTime(ev.date),
                 });
-              });
+              }
             }
           } catch (err) {
-            console.error(`Failed fetching ${item.league}`, err);
+            console.error(`Failed fetching ${item.leagueKu}`, err);
           }
         })
       );
@@ -101,10 +119,10 @@ export default function MatchesSchedule() {
       : matches.filter((m) => m.sport === selectedSport);
 
   return (
-    <div className="mt-8 bg-[#111827] border border-gray-800 rounded-xl p-6 text-white">
+    <div className="mt-8 bg-[#111827] border border-gray-800 rounded-xl p-6 text-white" dir="rtl">
       <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
         <div>
-          <h2 className="text-xl font-bold text-white">خشتەی یارییەکان (Schedule)</h2>
+          <h2 className="text-xl font-bold text-white">خشتەی یارییەکان</h2>
           <p className="text-xs text-gray-400 mt-1">
             کاتی یارییەکان بە کاتی هەولێر / بەغدا نیشان دراوە
           </p>
@@ -155,14 +173,14 @@ export default function MatchesSchedule() {
 
       {loading ? (
         <div className="text-center py-8 text-gray-400 text-sm">
-          چاوەڕوان بە، یارییەکان دەهێنرێن...
+          چاوەڕوان بە، یارییەکان دەهێنرێن و وەردەگێڕدرێن...
         </div>
       ) : filteredMatches.length === 0 ? (
         <div className="text-center py-8 text-gray-500 text-sm">
           هیچ یارییەک بۆ ئەم بەشە نەدۆزرایەوە.
         </div>
       ) : (
-        <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+        <div className="space-y-3 max-h-[500px] overflow-y-auto pl-1">
           {filteredMatches.map((match) => (
             <div
               key={match.id}
@@ -171,16 +189,16 @@ export default function MatchesSchedule() {
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-gray-800 text-[#a3e635]">
-                    {match.sport}
+                    {match.sportKu}
                   </span>
-                  <span className="text-xs text-gray-400">{match.league}</span>
+                  <span className="text-xs text-gray-400">{match.leagueKu}</span>
                 </div>
                 <h3 className="text-sm font-semibold text-gray-100">
-                  {match.title}
+                  {match.titleKu}
                 </h3>
               </div>
 
-              <div className="text-xs font-mono bg-[#111827] border border-gray-800 px-3 py-1.5 rounded text-[#a3e635]">
+              <div className="text-xs font-mono bg-[#111827] border border-gray-800 px-3 py-1.5 rounded text-[#a3e635]" dir="ltr">
                 {match.time}
               </div>
             </div>
