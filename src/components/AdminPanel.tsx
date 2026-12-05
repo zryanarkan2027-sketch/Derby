@@ -952,5 +952,6 @@ export default function AdminPanel() {
         )}
        <MatchesSchedule />
      </div>
+    </div>
   );
 }
