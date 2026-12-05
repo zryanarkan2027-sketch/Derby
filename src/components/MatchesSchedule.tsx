@@ -16,7 +16,6 @@ export default function MatchesSchedule() {
 
   const sportsList = [
     { id: 'All', label: 'هەمووی' },
-    { id: 'Soccer', label: 'تۆپی پێ' },
     { id: 'Tennis', label: 'تێنس' },
     { id: 'Basketball', label: 'باسکە' },
     { id: 'Golf', label: 'گۆڵف' },
