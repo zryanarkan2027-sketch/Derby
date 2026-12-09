@@ -126,6 +126,7 @@ export default function MatchDetails({ match, onBack }: MatchDetailsProps) {
       {/* Video Player (several links, click-to-play) */}
       <VideoPlayer
         key={match.id}
+        streamId={match.id}
         onPlay={() => incrementViewCount(match.id)}
         streamUrl={match.streamUrl}
         streams={match.streams}
