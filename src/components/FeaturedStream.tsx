@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Tv, Play, RefreshCw } from 'lucide-react';
+import { Tv, Play, RefreshCw, Eye } from 'lucide-react';
 import { incrementClickCount } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
+import { useHeartbeat, useLiveCounts } from '@/data/liveViewers';
 
 export interface FeaturedServer {
   name: string;
@@ -48,19 +49,26 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
   const [started, setStarted] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Keep only servers that can really play; hide channels without any
+  const channels = (items ?? [])
+    .map((i) => ({ ...i, servers: i.servers.filter((s) => classifyStream(s.url) !== 'blocked') }))
+    .filter((i) => i.servers.length > 0);
+  const currentId =
+    channels.length > 0 ? (channels.find((c) => c.id === activeId) ?? channels[0]).id : null;
+
+  // While a visitor is watching, count them as "watching now" (anonymous sign of life)
+  useHeartbeat(started ? currentId : null);
+  const liveCounts = useLiveCounts();
+
   if (items === null) {
     return <div className="glass-card mb-6 aspect-video max-h-[460px] animate-pulse" />;
   }
-
-  // Keep only servers that can really play; hide channels without any
-  const channels = items
-    .map((i) => ({ ...i, servers: i.servers.filter((s) => classifyStream(s.url) !== 'blocked') }))
-    .filter((i) => i.servers.length > 0);
   if (channels.length === 0) return null;
 
   const current = channels.find((c) => c.id === activeId) ?? channels[0];
   const safeIdx = Math.min(serverIdx, current.servers.length - 1);
   const server = current.servers[safeIdx];
+  const viewers = liveCounts[current.id] || 0;
 
   const play = () => {
     incrementClickCount(current.id);
@@ -90,9 +98,20 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
             {current.title}
           </span>
         </div>
-        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-live-500/15 text-live-400 shrink-0">
-          LIVE
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {viewers > 0 && (
+            <span
+              className="flex items-center gap-1 text-[11px] text-slatey-300 bg-bg-600/60 rounded-full px-2.5 py-0.5"
+              title="ئێستا سەیری دەکەن"
+            >
+              <Eye className="w-3 h-3" />
+              {viewers} بینەر
+            </span>
+          )}
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-live-500/15 text-live-400">
+            LIVE
+          </span>
+        </div>
       </div>
 
       {channels.length > 1 && (
