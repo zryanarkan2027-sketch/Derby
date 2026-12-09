@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { StreamLink } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
-import { ShieldCheck, Radio, Play, RefreshCw } from 'lucide-react';
+import { ShieldCheck, Radio, Play, RefreshCw, Eye } from 'lucide-react';
+import { useHeartbeat, useLiveCounts } from '@/data/liveViewers';
 
 interface VideoPlayerProps {
   /** Old single-link prop (still supported) */
@@ -19,6 +20,8 @@ interface VideoPlayerProps {
   timeLabel?: string;
   /** Called once when the visitor presses play (used to count views) */
   onPlay?: () => void;
+  /** Match id: used to count how many people are watching right now */
+  streamId?: string;
 }
 
 /** Turns YouTube watch/live/short links into embed links. Only http(s) is allowed. */
@@ -52,6 +55,7 @@ export default function VideoPlayer({
   awayLogo,
   timeLabel,
   onPlay,
+  streamId,
 }: VideoPlayerProps) {
   const links = useMemo(() => {
     const source: StreamLink[] =
@@ -69,6 +73,11 @@ export default function VideoPlayer({
   const [started, setStarted] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // While a visitor is watching, count them as "watching now" (anonymous sign of life)
+  useHeartbeat(started && streamId ? streamId : null);
+  const liveCounts = useLiveCounts();
+  const viewers = streamId ? liveCounts[streamId] || 0 : 0;
+
   const hasStream = links.length > 0;
   const current = links[Math.min(active, Math.max(links.length - 1, 0))];
 
@@ -83,10 +92,21 @@ export default function VideoPlayer({
           </span>
         </div>
         {hasStream && (
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-live-400 bg-live-500/10 border border-live-500/20 px-2.5 py-0.5 rounded-full">
-            <span className="w-2 h-2 rounded-full bg-live-500 animate-pulse" />
-            پەخش بەردەستە
-          </span>
+          <div className="flex items-center gap-2">
+            {viewers > 0 && (
+              <span
+                className="flex items-center gap-1 text-xs text-slatey-300 bg-bg-600/60 rounded-full px-2.5 py-0.5"
+                title="ئێستا سەیری دەکەن"
+              >
+                <Eye className="w-3 h-3" />
+                {viewers} بینەر
+              </span>
+            )}
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-live-400 bg-live-500/10 border border-live-500/20 px-2.5 py-0.5 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-live-500 animate-pulse" />
+              پەخش بەردەستە
+            </span>
+          </div>
         )}
       </div>
 
