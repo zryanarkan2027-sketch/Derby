@@ -68,10 +68,6 @@ export default function AdminPanel() {
   const [searchQuery, setSearchQuery] = useState('');
   const [dayTab, setDayTab] = useState<DayTab>('today');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
-  const [planDay, setPlanDay] = useState<'today' | 'tomorrow'>('today');
-  const [hideFinished, setHideFinished] = useState(true);
-  const [onlyNoLink, setOnlyNoLink] = useState(false);
-  const [copied, setCopied] = useState(false);
   const live = useLiveCounts(); // people watching right now, per stream
   const [streamDataMap, setStreamDataMap] = useState<Record<string, StreamData>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -409,67 +405,6 @@ export default function AdminPanel() {
       );
     });
   }, [matchesForDay, activeLeague, searchQuery]);
-
-  // ---------- daily planner: every match of today / tomorrow ----------
-  const plan = useMemo(() => {
-    const key = planDay === 'today' ? dayKeys.today : dayKeys.tomorrow;
-    const hasLink = (id: string) =>
-      (streamDataMap[id]?.streams?.length || 0) > 0 || (streamDataMap[id]?.affiliates?.length || 0) > 0;
-
-    const all = matches
-      .filter((m) => safeDayKey(m.kickoffDate) === key)
-      .sort((a, b) => a.kickoffDate.localeCompare(b.kickoffDate));
-    const notFinished = all.filter((m) => m.status !== 'finished');
-
-    const shown = all.filter(
-      (m) => (!hideFinished || m.status !== 'finished') && (!onlyNoLink || !hasLink(m.id))
-    );
-    const groups = new Map<string, Match[]>();
-    for (const m of shown) groups.set(m.leagueName, [...(groups.get(m.leagueName) || []), m]);
-
-    return {
-      key,
-      upcoming: notFinished.length,
-      withLinks: all.filter((m) => hasLink(m.id)).length,
-      needLinks: notFinished.filter((m) => streamDataMap[m.id]?.visible && !hasLink(m.id)).length,
-      groups: Array.from(groups.entries()),
-      copyList: notFinished,
-      hasLink,
-    };
-  }, [matches, planDay, hideFinished, onlyNoLink, dayKeys, streamDataMap]);
-
-  const copyPlan = async () => {
-    const lines: string[] = [
-      `📅 ${planDay === 'today' ? 'یارییەکانی ئەمڕۆ' : 'یارییەکانی سبەی'} (${plan.key})`,
-    ];
-    let lastLeague = '';
-    for (const m of plan.copyList) {
-      if (m.leagueName !== lastLeague) {
-        lines.push('', `🏆 ${m.leagueName}`);
-        lastLeague = m.leagueName;
-      }
-      lines.push(`${m.kickoffTime}  ${m.homeTeam.name} - ${m.awayTeam.name}`);
-    }
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setSaveError('Copy failed. Select the list and copy it by hand.');
-    }
-  };
-
-  // "Add link" in the planner: jump to the match in the main list and open its editor
-  const goToMatch = (m: Match) => {
-    const key = safeDayKey(m.kickoffDate);
-    setDayTab(key === dayKeys.tomorrow ? 'tomorrow' : key === dayKeys.yesterday ? 'yesterday' : 'today');
-    setLeagueFilter('all');
-    setSearchQuery('');
-    startEdit(m.id);
-    window.setTimeout(() => {
-      document.getElementById(`match-${m.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 150);
-  };
 
   // ---------- small UI helpers ----------
   // showNames: show the name field. allowMulti: show add / remove buttons.
@@ -816,100 +751,6 @@ export default function AdminPanel() {
               </div>
             );
           })}
-        </div>
-
-        {/* Daily planner: every match of the day, to prepare the links */}
-        <div className="glass-card p-4 mb-4 border border-accent-500/20">
-          <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-white">Daily planner</p>
-              <p className="text-[11px] text-slatey-400" dir="ltr">
-                {plan.upcoming} upcoming / live · {plan.withLinks} with links · {plan.needLinks} on site without a link
-              </p>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button onClick={() => setPlanDay('today')} className={chipClass(planDay === 'today')}>
-                ئەمڕۆ
-              </button>
-              <button onClick={() => setPlanDay('tomorrow')} className={chipClass(planDay === 'tomorrow')}>
-                سبەی
-              </button>
-              <button
-                onClick={copyPlan}
-                className="px-3 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors"
-              >
-                {copied ? 'Copied ✓' : 'Copy list'}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 mb-3 flex-wrap">
-            <button onClick={() => setHideFinished((v) => !v)} className={chipClass(hideFinished)}>
-              Hide finished
-            </button>
-            <button onClick={() => setOnlyNoLink((v) => !v)} className={chipClass(onlyNoLink)}>
-              Only without a link
-            </button>
-          </div>
-
-          {plan.groups.length === 0 ? (
-            <p className="text-xs text-slatey-400">
-              No matches to show for this day{hideFinished || onlyNoLink ? ' (try turning a filter off)' : ''}.
-            </p>
-          ) : (
-            plan.groups.map(([league, list]) => (
-              <div key={league} className="mb-3 last:mb-0">
-                <p className="text-[11px] font-bold text-accent-400 mb-1" dir="ltr">
-                  {league}
-                </p>
-                <div className="space-y-1">
-                  {list.map((m) => {
-                    const linked = plan.hasLink(m.id);
-                    const shown = !!streamDataMap[m.id]?.visible;
-                    return (
-                      <div
-                        key={m.id}
-                        className="flex items-center justify-between gap-2 bg-bg-600/40 rounded-lg px-3 py-2"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[11px] text-slatey-300 shrink-0" dir="ltr">
-                            {m.kickoffTime}
-                          </span>
-                          {matchStatusBadge(m.status)}
-                          <span className="text-xs text-white truncate" dir="ltr">
-                            {m.homeTeam.name} vs {m.awayTeam.name}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className={linked ? 'text-[10px] text-accent-400' : 'text-[10px] text-warning-400'}>
-                            {linked ? 'Link ready' : 'No link'}
-                          </span>
-                          <button
-                            onClick={() => applyVisible([m.id], !shown)}
-                            aria-pressed={shown}
-                            title={shown ? 'Shown on the public page' : 'Hidden from the public page'}
-                            className={
-                              shown
-                                ? 'w-7 h-7 flex items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 hover:bg-accent-500/25 transition-colors'
-                                : 'w-7 h-7 flex items-center justify-center rounded-lg bg-bg-600 text-slatey-400 hover:bg-bg-500 hover:text-white transition-colors'
-                            }
-                          >
-                            {shown ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            onClick={() => goToMatch(m)}
-                            className="px-2.5 py-1 rounded-lg bg-bg-600 hover:bg-bg-500 text-[11px] text-white"
-                          >
-                            {linked ? 'Edit' : 'Add link'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))
-          )}
         </div>
 
         {/* What the public page shows */}
