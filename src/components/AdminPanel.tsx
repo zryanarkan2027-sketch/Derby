@@ -12,7 +12,7 @@ import {
 } from '@/data/streamUrls';
 import { signIn, signOut, getAccessToken } from '@/data/adminAuth';
 import Logo from '@/components/Logo';
-import { useLiveCounts } from '@/data/liveViewers';
+import { useLiveCounts, serverKey, viewersOf } from '@/data/liveViewers';
 import { FEATURED_SLOTS, isFeaturedId, cleanChannelName, cleanServerName } from '@/data/featured';
 import { classifyStream, describeBlocked } from '@/data/streamKinds';
 import {
@@ -692,8 +692,13 @@ export default function AdminPanel() {
                     </span>
                     <span className="flex items-center gap-1 text-[10px] text-live-400 bg-live-500/10 rounded-full px-2 py-0.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-live-500 animate-pulse" />
-                      Watching now: {live[slot.id] || 0}
+                      Watching now: {viewersOf(live, slot.id)}
                     </span>
+                    {servers.length > 1 && (
+                      <span className="text-[10px] text-slatey-400">
+                        {servers.map((_, i) => `Link ${i + 1}: ${live[serverKey(slot.id, i)] || 0}`).join(' · ')}
+                      </span>
+                    )}
                     {!hasLink && <span className="text-[10px] text-slatey-400">No link set</span>}
                     {servers.length > 1 && (
                       <span className="text-[10px] text-slatey-400">Servers: {servers.length}</span>
@@ -850,6 +855,7 @@ export default function AdminPanel() {
               const hasAny = streamCount > 0 || affiliateList.length > 0;
               const clickCount = data?.click_count || 0;
               const isShown = !!data?.visible;
+              const watching = viewersOf(live, match.id);
               const isEditing = editingId === match.id;
               const justSaved = savedId === match.id;
               return (
@@ -872,10 +878,10 @@ export default function AdminPanel() {
                         <Eye className="w-3 h-3" />
                         Views: {data?.views || 0}
                       </span>
-                      {(live[match.id] || 0) > 0 && (
+                      {watching > 0 && (
                         <span className="flex items-center gap-1 text-[10px] text-live-400 bg-live-500/10 rounded-full px-2 py-0.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-live-500 animate-pulse" />
-                          Watching: {live[match.id]}
+                          Watching: {watching}
                         </span>
                       )}
                       <span className="flex items-center gap-1 text-[10px] text-slatey-400 bg-bg-600/50 rounded-full px-2 py-0.5">
