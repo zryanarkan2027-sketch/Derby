@@ -3,7 +3,13 @@ import { Tv, Play, RefreshCw, Eye } from 'lucide-react';
 import { incrementClickCount } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
-import { useHeartbeat, useLiveCounts } from '@/data/liveViewers';
+import {
+  useHeartbeat,
+  useLiveCounts,
+  serverKey,
+  viewersOf,
+  MIN_VIEWERS_TO_SHOW,
+} from '@/data/liveViewers';
 
 export interface FeaturedServer {
   name: string;
@@ -51,13 +57,26 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
 
   // Keep only servers that can really play; hide channels without any
   const channels = (items ?? [])
-    .map((i) => ({ ...i, servers: i.servers.filter((s) => classifyStream(s.url) !== 'blocked') }))
+    .map((i) => ({
+      ...i,
+      // idx = the link's original number (used to count viewers per link)
+      servers: i.servers
+        .map((s, idx) => ({ ...s, idx }))
+        .filter((s) => classifyStream(s.url) !== 'blocked'),
+    }))
     .filter((i) => i.servers.length > 0);
-  const currentId =
-    channels.length > 0 ? (channels.find((c) => c.id === activeId) ?? channels[0]).id : null;
+  const currentChannel =
+    channels.length > 0 ? (channels.find((c) => c.id === activeId) ?? channels[0]) : null;
+  const heartbeatServer = currentChannel
+    ? currentChannel.servers[Math.min(serverIdx, currentChannel.servers.length - 1)]
+    : null;
 
-  // While a visitor is watching, count them as "watching now" (anonymous sign of life)
-  useHeartbeat(started ? currentId : null);
+  // While a visitor is watching, count them as "watching now" on this channel + link
+  useHeartbeat(
+    started && currentChannel && heartbeatServer
+      ? serverKey(currentChannel.id, heartbeatServer.idx)
+      : null
+  );
   const liveCounts = useLiveCounts();
 
   if (items === null) {
@@ -68,7 +87,7 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
   const current = channels.find((c) => c.id === activeId) ?? channels[0];
   const safeIdx = Math.min(serverIdx, current.servers.length - 1);
   const server = current.servers[safeIdx];
-  const viewers = liveCounts[current.id] || 0;
+  const viewers = viewersOf(liveCounts, current.id);
 
   const play = () => {
     incrementClickCount(current.id);
@@ -99,7 +118,7 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {viewers > 0 && (
+          {viewers >= MIN_VIEWERS_TO_SHOW && (
             <span
               className="flex items-center gap-1 text-[11px] text-slatey-300 bg-bg-600/60 rounded-full px-2.5 py-0.5"
               title="ئێستا سەیری دەکەن"
@@ -129,6 +148,7 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
               }
             >
               {c.title}
+              {viewersOf(liveCounts, c.id) > 0 && ` · ${viewersOf(liveCounts, c.id)}`}
             </button>
           ))}
         </div>
@@ -189,6 +209,8 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
                   }
                 >
                   {s.name || `سێرڤەری ${i + 1}`}
+                  {(liveCounts[serverKey(current.id, s.idx)] || 0) > 0 &&
+                    ` · ${liveCounts[serverKey(current.id, s.idx)]}`}
                 </button>
               ))}
             {started && (
