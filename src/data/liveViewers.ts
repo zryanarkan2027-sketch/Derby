@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 const SUPABASE_URL = 'https://oojnshatzltixdbvkheg.supabase.co/rest/v1';
 const SUPABASE_ANON_KEY = 'sb_publishable_zhC3cWCxc7hOHbeD1_ZahA_34Ut2hpx';
 
+/** The number of watchers is shown only from this many people (set 0 to always show it). */
+export const MIN_VIEWERS_TO_SHOW = 1;
+
 const HEARTBEAT_MS = 30_000; // a viewer sends a sign of life every 30 s
 const REFRESH_MS = 30_000; // the number on the screen refreshes every 30 s
 
@@ -52,6 +55,20 @@ async function rpc(name: string, body: object): Promise<Response> {
   });
 }
 
+/** One stream id per channel/match and link: "<id>~<link number>". */
+export function serverKey(streamId: string, linkIndex: number): string {
+  return `${streamId}~${linkIndex}`;
+}
+
+/** People watching a channel/match = the sum of all its links. */
+export function viewersOf(counts: Record<string, number>, streamId: string): number {
+  let sum = 0;
+  for (const [key, n] of Object.entries(counts)) {
+    if (key === streamId || key.startsWith(`${streamId}~`)) sum += n;
+  }
+  return sum;
+}
+
 /** While `streamId` is set, tell the server "this visitor is still watching" every 30 seconds. */
 export function useHeartbeat(streamId: string | null): void {
   useEffect(() => {
@@ -61,8 +78,13 @@ export function useHeartbeat(streamId: string | null): void {
       rpc('live_heartbeat', { p_stream: streamId, p_session: sid }).catch(() => {});
     };
     send();
+    // show the new number soon, without waiting for the next 30 s refresh
+    const soon = window.setTimeout(() => void refresh(), 1500);
     const timer = window.setInterval(send, HEARTBEAT_MS);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(soon);
+      window.clearInterval(timer);
+    };
   }, [streamId]);
 }
 
