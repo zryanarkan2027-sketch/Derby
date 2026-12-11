@@ -3,7 +3,13 @@ import type { StreamLink } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
 import { ShieldCheck, Radio, Play, RefreshCw, Eye } from 'lucide-react';
-import { useHeartbeat, useLiveCounts } from '@/data/liveViewers';
+import {
+  useHeartbeat,
+  useLiveCounts,
+  serverKey,
+  viewersOf,
+  MIN_VIEWERS_TO_SHOW,
+} from '@/data/liveViewers';
 
 interface VideoPlayerProps {
   /** Old single-link prop (still supported) */
@@ -65,8 +71,8 @@ export default function VideoPlayer({
           ? [{ name: 'لینکی ١', url: streamUrl }]
           : [];
     return source
-      .map((s, i) => ({ name: s.name?.trim() || `لینکی ${i + 1}`, url: normalizeUrl(s.url) }))
-      .filter((s): s is { name: string; url: string } => Boolean(s.url));
+      .map((s, i) => ({ name: s.name?.trim() || `لینکی ${i + 1}`, url: normalizeUrl(s.url), idx: i }))
+      .filter((s): s is { name: string; url: string; idx: number } => Boolean(s.url));
   }, [streams, streamUrl]);
 
   const [active, setActive] = useState(0);
@@ -74,9 +80,10 @@ export default function VideoPlayer({
   const [reloadKey, setReloadKey] = useState(0);
 
   // While a visitor is watching, count them as "watching now" (anonymous sign of life)
-  useHeartbeat(started && streamId ? streamId : null);
+  const activeLink = links.length > 0 ? links[Math.min(active, links.length - 1)] : null;
+  useHeartbeat(started && streamId && activeLink ? serverKey(streamId, activeLink.idx) : null);
   const liveCounts = useLiveCounts();
-  const viewers = streamId ? liveCounts[streamId] || 0 : 0;
+  const viewers = streamId ? viewersOf(liveCounts, streamId) : 0;
 
   const hasStream = links.length > 0;
   const current = links[Math.min(active, Math.max(links.length - 1, 0))];
@@ -93,7 +100,7 @@ export default function VideoPlayer({
         </div>
         {hasStream && (
           <div className="flex items-center gap-2">
-            {viewers > 0 && (
+            {viewers >= MIN_VIEWERS_TO_SHOW && (
               <span
                 className="flex items-center gap-1 text-xs text-slatey-300 bg-bg-600/60 rounded-full px-2.5 py-0.5"
                 title="ئێستا سەیری دەکەن"
@@ -223,6 +230,8 @@ export default function VideoPlayer({
                 }
               >
                 {l.name}
+                {streamId && (liveCounts[serverKey(streamId, l.idx)] || 0) > 0 &&
+                  ` · ${liveCounts[serverKey(streamId, l.idx)]}`}
               </button>
             ))}
 
