@@ -18,7 +18,8 @@ import {
   type LeaguePage,
 } from '@/data/leaguePages';
 import InfoPage, { SiteFooter, type InfoPageId } from '@/components/InfoPages';
-import { Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { Loader2, AlertCircle, RefreshCw, Eye } from 'lucide-react';
+import { useLiveCounts, MIN_VIEWERS_TO_SHOW } from '@/data/liveViewers';
 
 const INFO_ROUTES: Record<string, InfoPageId> = {
   '/about': 'about',
@@ -58,6 +59,8 @@ function MainApp({ leaguePage }: { leaguePage?: LeaguePage }) {
   const [usingFallback, setUsingFallback] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [featured, setFeatured] = useState<FeaturedItem[] | null>(null);
+  const liveCounts = useLiveCounts();
+  const totalViewers = Object.values(liveCounts).reduce((sum, n) => sum + n, 0);
 
   // ---- Goal toast (silent) ----
   const [goalToast, setGoalToast] = useState<{ team: string; line: string } | null>(null);
@@ -300,11 +303,19 @@ function MainApp({ leaguePage }: { leaguePage?: LeaguePage }) {
           }}
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-live-500 animate-pulse-dot" />
-            <span className="text-sm font-bold text-live-400">
-              {loading ? 'چاوەڕێی بکە...' : `${counts.live} یاری ڕاستەوخۆ لە ئێستادا`}
-            </span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mb-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-live-500 animate-pulse-dot" />
+              <span className="text-sm font-bold text-live-400">
+                {loading ? 'چاوەڕێی بکە...' : `${counts.live} یاری ڕاستەوخۆ لە ئێستادا`}
+              </span>
+            </div>
+            {totalViewers >= MIN_VIEWERS_TO_SHOW && (
+              <div className="flex items-center gap-1.5 text-sm text-slatey-300">
+                <Eye className="w-4 h-4" />
+                <span>{totalViewers} بینەر ئێستا سەیری پەخش دەکەن</span>
+              </div>
+            )}
           </div>
           <h1 className="text-2xl sm:text-4xl font-bold text-white mb-2">
             {currentPage ? currentPage.h1 : 'یاری ڕاستەوخۆ و ئەنجامی یارییەکان'}
