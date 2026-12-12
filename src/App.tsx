@@ -10,6 +10,7 @@ import ResultsTicker from '@/components/ResultsTicker';
 import MatchDetails from '@/components/MatchDetails';
 import AdminPanel from '@/components/AdminPanel';
 import FeaturedStreams, { type FeaturedItem } from '@/components/FeaturedStream';
+import InstallPrompt from '@/components/InstallPrompt';
 import { FEATURED_SLOTS, cleanChannelName, cleanServerName } from '@/data/featured';
 import {
   leaguePageById,
@@ -250,6 +251,8 @@ function MainApp({ leaguePage }: { leaguePage?: LeaguePage }) {
         </div>
       )}
 
+        <InstallPrompt />
+
         <Header
           onNavigate={handleNavigate}
           onSearch={setSearchQuery}
@@ -286,6 +289,8 @@ function MainApp({ leaguePage }: { leaguePage?: LeaguePage }) {
           </div>
         </div>
       )}
+
+      <InstallPrompt />
 
       <Header
         onNavigate={handleNavigate}
