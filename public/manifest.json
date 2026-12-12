@@ -1,1 +1,25 @@
-
+{
+  "name": "Derby - یاری ڕاستەوخۆ و ئەنجامی یارییەکان",
+  "short_name": "Derby",
+  "description": "یاری ڕاستەوخۆ و ئەنجامی یارییەکان، لەگەڵ کاتی یارییەکان بە کاتی بەغدا و لینکی پەخشی فەرمی.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1220",
+  "theme_color": "#0B1220",
+  "lang": "ckb",
+  "dir": "rtl",
+  "categories": ["sports", "news"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "چامپیۆنزلیگ", "short_name": "چامپیۆنزلیگ", "url": "/champions-league", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "پریمەرلیگ", "short_name": "پریمەرلیگ", "url": "/premier-league", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "لالیگا", "short_name": "لالیگا", "url": "/la-liga", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "سێریا ئەی", "short_name": "سێریا ئەی", "url": "/serie-a", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
