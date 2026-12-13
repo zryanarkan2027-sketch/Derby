@@ -90,7 +90,11 @@ export default function InstallPrompt() {
               'لەسەر شاشەی سەرەکی، بۆ دەستپێگەیشتنی خێراتر.'
             ) : (
               <>
-                دوگمەی <Share className="inline w-3 h-3" /> (Share) دابگرە، پاشان «Add to Home Screen».
+                دوگمەی <Share className="inline w-3 h-3" /> دابگرە، پاشان{' '}
+                <span dir="ltr" className="font-bold text-white">
+                  Add to Home Screen
+                </span>
+                {' '}هەڵبژێرە.
               </>
             )}
           </p>
