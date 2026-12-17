@@ -148,7 +148,6 @@ export default function VideoPlayer({
               alt="Derby"
               className="absolute bottom-12 right-3 sm:bottom-14 sm:right-4 z-30 w-8 h-8 sm:w-10 sm:h-10 object-contain pointer-events-none select-none drop-shadow-md"
             />
-            </div>
           </>
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
