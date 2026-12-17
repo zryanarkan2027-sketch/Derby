@@ -142,31 +142,12 @@ export default function VideoPlayer({
               />
             )}
 
-                        {/* Derby Watermark Logo (Bottom Right) */}
-            <div
-              dir="ltr"
-              className="absolute bottom-12 right-3 sm:bottom-14 sm:right-4 z-30 flex items-center gap-1.5 sm:gap-2 bg-black/65 backdrop-blur-sm border border-white/10 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg pointer-events-none select-none shadow-lg"
-            >
-              <svg
-                viewBox="0 0 100 100"
-                className="w-4 h-4 sm:w-5 sm:h-5 shrink-0"
-                fill="none"
-                xmlns="http://w3.org"
-              >
-                <circle cx="50" cy="50" r="48" fill="#C6F432" />
-                <path
-                  d="M32 23H48C64.5685 23 78 35.0883 78 50C78 64.9117 64.5685 77 48 77H32V23Z"
-                  fill="#0A0F1A"
-                />
-                <circle cx="47" cy="50" r="11.5" fill="#C6F432" />
-                <polygon
-                  points="47,42.5 54.1,47.7 51.4,56.1 42.6,56.1 39.9,47.7"
-                  fill="#0A0F1A"
-                />
-              </svg>
-              <span className="text-white font-bold text-xs sm:text-sm tracking-wide">
-                Derby
-              </span>
+          {/* Derby Watermark Logo (Bottom Right) */}
+            <img
+              src="/icon-192.png"
+              alt="Derby"
+              className="absolute bottom-12 right-3 sm:bottom-14 sm:right-4 z-30 w-8 h-8 sm:w-10 sm:h-10 object-contain pointer-events-none select-none drop-shadow-md"
+            />
             </div>
           </>
         ) : (
