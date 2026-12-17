@@ -142,11 +142,11 @@ export default function VideoPlayer({
               />
             )}
 
-          {/* Derby Watermark Logo (Bottom Right) */}
+                      {/* Derby Watermark Logo (Bottom Right) */}
             <img
               src="/icon-192.png"
               alt="Derby"
-              className="absolute bottom-12 right-3 sm:bottom-14 sm:right-4 z-30 w-8 h-8 sm:w-10 sm:h-10 object-contain pointer-events-none select-none drop-shadow-md"
+              className="absolute bottom-14 right-8 sm:bottom-16 sm:right-12 z-30 w-9 h-9 sm:w-11 sm:h-11 object-contain pointer-events-none select-none drop-shadow-md"
             />
           </>
         ) : (
