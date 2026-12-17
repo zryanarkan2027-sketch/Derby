@@ -141,13 +141,6 @@ export default function VideoPlayer({
                 style={{ border: 0 }}
               />
             )}
-
-                      {/* Derby Watermark Logo (Bottom Right) */}
-            <img
-              src="/icon-192.png"
-              alt="Derby"
-              className="absolute bottom-14 right-8 sm:bottom-16 sm:right-12 z-30 w-9 h-9 sm:w-11 sm:h-11 object-contain pointer-events-none select-none drop-shadow-md"
-            />
           </>
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
