@@ -41,14 +41,14 @@ function normalizeUrl(raw?: string): string | null {
     /(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
   );
   if (yt && yt[1]) {
-    return `https://youtube.com{yt[1]}?rel=0`;
+    return 'https://youtube.com' + yt[1] + '?rel=0';
   }
   return url;
 }
 
 function withAutoplay(url: string): string {
   if (!/youtube\.com\/embed\//.test(url)) return url;
-  return url.includes('?') ? `${url}&autoplay=1` : `${url}?autoplay=1`;
+  return url.includes('?') ? url + '&autoplay=1' : url + '?autoplay=1';
 }
 
 export default function VideoPlayer({
@@ -71,7 +71,7 @@ export default function VideoPlayer({
           ? [{ name: 'لینکی ١', url: streamUrl }]
           : [];
     return source
-      .map((s, i) => ({ name: s.name?.trim() || `لینکی ${i + 1}`, url: normalizeUrl(s.url), idx: i }))
+      .map((s, i) => ({ name: s.name?.trim() || 'لینکی ' + (i + 1), url: normalizeUrl(s.url), idx: i }))
       .filter((s): s is { name: string; url: string; idx: number } => Boolean(s.url));
   }, [streams, streamUrl]);
 
@@ -87,7 +87,6 @@ export default function VideoPlayer({
 
   const hasStream = links.length > 0;
   const current = links[Math.min(active, Math.max(links.length - 1, 0))];
-
   return (
     <div className="mb-3">
       {/* Header row */}
@@ -126,15 +125,15 @@ export default function VideoPlayer({
           <>
             {classifyStream(current.url) === 'hls' ? (
               <HlsPlayer
-                key={`${active}-${reloadKey}`}
+                key={active + '-' + reloadKey}
                 url={current.url}
-                title={`${matchTitle} - ${current.name}`}
+                title={matchTitle + ' - ' + current.name}
               />
             ) : (
               <iframe
-                key={`${active}-${reloadKey}`}
+                key={active + '-' + reloadKey}
                 src={withAutoplay(current.url)}
-                title={`${matchTitle} - ${current.name}`}
+                title={matchTitle + ' - ' + current.name}
                 className="absolute inset-0 w-full h-full"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                 allowFullScreen
@@ -233,7 +232,7 @@ export default function VideoPlayer({
           {links.length > 1 &&
             links.map((l, i) => (
               <button
-                key={`${l.name}-${i}`}
+                key={l.name + '-' + i}
                 onClick={() => {
                   setActive(i);
                   setReloadKey((k) => k + 1);
@@ -241,37 +240,33 @@ export default function VideoPlayer({
                 className={
                   i === active
                     ? 'px-4 py-1.5 rounded-full text-xs font-bold bg-accent-500'
-: 'px-4 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
-}
->
-{l.name}
-{streamId &&
-(liveCounts[serverKey(streamId, l.idx)] || 0) > 0 &&
- · ${liveCounts[serverKey(streamId, l.idx)]}}
+                    : 'px-4 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
+                }
+              >
+                {l.name}
+                {streamId &&
+                  (liveCounts[serverKey(streamId, l.idx)] || 0) > 0 &&
+                  ' · ' + liveCounts[serverKey(streamId, l.idx)]}
+              </button>
+            ))}
 
-))}
-{started && (
-<button
-onClick={() => setReloadKey((k) => k + 1)}
-className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors"
->
+          {started && (
+            <button
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              تازەکردنەوە
+            </button>
+          )}
+        </div>
+      )}
 
-تازەکردنەوە
-
-)}
-
-)}
-{hasStream && started && (
-ئەگەر پەخشەکە وەستا، تازەی بکەرەوە
-{links.length > 1 ? ' یان لینکێکی تر هەڵبژێرە.' : '.'}
-)}
-
-);
-}
-
-### بۆ دڵنیابوون پێش Commit:
-دڵنیابە کە کۆتا دێڕی فایلەکە بەم شێوەیە کۆتایی دێت:
-```tsx
+      {hasStream && started && (
+        <p className="mt-2 text-[11px] text-slatey-400">
+          ئەگەر پەخشەکە وەستا، تازەی بکەرەوە
+          {links.length > 1 ? ' یان لینکێکی تر هەڵبژێرە.' : '.'}
+        </p>
       )}
     </div>
   );
