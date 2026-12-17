@@ -41,7 +41,7 @@ function normalizeUrl(raw?: string): string | null {
     /(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
   );
   if (yt && yt[1]) {
-    return `https://www.youtube.com/embed/${yt[1]}?rel=0`;
+    return `https://youtube.com{yt[1]}?rel=0`;
   }
   return url;
 }
@@ -163,7 +163,7 @@ export default function VideoPlayer({
               className="absolute inset-0 w-full h-full opacity-[0.07] pointer-events-none"
               viewBox="0 0 800 450"
               fill="none"
-              xmlns="http://www.w3.org/2000/svg"
+              xmlns="http://w3.org"
               preserveAspectRatio="xMidYMid slice"
             >
               <rect x="30" y="25" width="740" height="400" rx="8" stroke="#C6F432" strokeWidth="3" />
@@ -245,7 +245,8 @@ export default function VideoPlayer({
 }
 >
 {l.name}
-{streamId && (liveCounts[serverKey(streamId, l.idx)] || 0) > 0 &&
+{streamId &&
+(liveCounts[serverKey(streamId, l.idx)] || 0) > 0 &&
  · ${liveCounts[serverKey(streamId, l.idx)]}}
 
 ))}
@@ -266,4 +267,12 @@ className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mediu
 )}
 
 );
+}
+
+### بۆ دڵنیابوون پێش Commit:
+دڵنیابە کە کۆتا دێڕی فایلەکە بەم شێوەیە کۆتایی دێت:
+```tsx
+      )}
+    </div>
+  );
 }
