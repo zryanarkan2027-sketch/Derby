@@ -123,24 +123,39 @@ export default function VideoPlayer({
         style={{ aspectRatio: '16/9' }}
       >
         {hasStream && current && started ? (
-          classifyStream(current.url) === 'hls' ? (
-            <HlsPlayer
-              key={`${active}-${reloadKey}`}
-              url={current.url}
-              title={`${matchTitle} - ${current.name}`}
-            />
-          ) : (
-            <iframe
-              key={`${active}-${reloadKey}`}
-              src={withAutoplay(current.url)}
-              title={`${matchTitle} - ${current.name}`}
-              className="absolute inset-0 w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-              style={{ border: 0 }}
-            />
-          )
+          <>
+            {classifyStream(current.url) === 'hls' ? (
+              <HlsPlayer
+                key={`${active}-${reloadKey}`}
+                url={current.url}
+                title={`${matchTitle} - ${current.name}`}
+              />
+            ) : (
+              <iframe
+                key={`${active}-${reloadKey}`}
+                src={withAutoplay(current.url)}
+                title={`${matchTitle} - ${current.name}`}
+                className="absolute inset-0 w-full h-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+                style={{ border: 0 }}
+              />
+            )}
+
+            {/* Derby Watermark Logo (Bottom Right) */}
+            <div
+              dir="ltr"
+              className="absolute bottom-12 right-3 sm:bottom-14 sm:right-4 z-30 flex items-center gap-1.5 sm:gap-2 bg-black/65 backdrop-blur-sm border border-white/10 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg pointer-events-none select-none shadow-lg"
+            >
+              <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-[#C6F432] flex items-center justify-center shrink-0">
+                <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-black" />
+              </div>
+              <span className="text-white font-bold text-xs sm:text-sm tracking-wide">
+                Derby
+              </span>
+            </div>
+          </>
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
             {/* Pitch lines */}
@@ -226,33 +241,29 @@ export default function VideoPlayer({
                 className={
                   i === active
                     ? 'px-4 py-1.5 rounded-full text-xs font-bold bg-accent-500'
-                    : 'px-4 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
-                }
-              >
-                {l.name}
-                {streamId && (liveCounts[serverKey(streamId, l.idx)] || 0) > 0 &&
-                  ` · ${liveCounts[serverKey(streamId, l.idx)]}`}
-              </button>
-            ))}
+: 'px-4 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors'
+}
+>
+{l.name}
+{streamId && (liveCounts[serverKey(streamId, l.idx)] || 0) > 0 &&
+ · ${liveCounts[serverKey(streamId, l.idx)]}}
 
-          {started && (
-            <button
-              onClick={() => setReloadKey((k) => k + 1)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              تازەکردنەوە
-            </button>
-          )}
-        </div>
-      )}
+))}
+{started && (
+<button
+onClick={() => setReloadKey((k) => k + 1)}
+className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-bg-600 text-slatey-300 hover:bg-bg-500 hover:text-white transition-colors"
+>
 
-      {hasStream && started && (
-        <p className="mt-2 text-[11px] text-slatey-400">
-          ئەگەر پەخشەکە وەستا، تازەی بکەرەوە
-          {links.length > 1 ? ' یان لینکێکی تر هەڵبژێرە.' : '.'}
-        </p>
-      )}
-    </div>
-  );
+تازەکردنەوە
+
+)}
+
+)}
+{hasStream && started && (
+ئەگەر پەخشەکە وەستا، تازەی بکەرەوە
+{links.length > 1 ? ' یان لینکێکی تر هەڵبژێرە.' : '.'}
+)}
+
+);
 }
