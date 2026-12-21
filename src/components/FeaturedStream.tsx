@@ -70,7 +70,13 @@ function getSecondsUntilFeatured(title?: string): number {
   const target = new Date(now);
   target.setHours(hour, minute - 5, 0, 0);
 
-  if (target.getTime() <= now.getTime() && now.getTime() - target.getTime() > 3600 * 1000) {
+  // If kickoff was late night (e.g. 23:00) and it is now early morning (00:00 - 04:00), it already finished
+  if (hour >= 20 && now.getHours() <= 4) {
+    return 0;
+  }
+
+  // Only move to tomorrow if it is evening (after 18:00) and the match is early morning (00:00 - 05:00)
+  if (target.getTime() <= now.getTime() && now.getHours() >= 18 && hour <= 5) {
     target.setDate(target.getDate() + 1);
   }
 
