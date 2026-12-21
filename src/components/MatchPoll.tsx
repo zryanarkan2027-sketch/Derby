@@ -24,7 +24,6 @@ export default function MatchPoll({ matchId, homeName, awayName }: MatchPollProp
       if (saved && (saved === 'home' || saved === 'draw' || saved === 'away')) {
         setSelected(saved);
       }
-      // Generate consistent initial community numbers based on matchId
       let hash = 0;
       for (let i = 0; i < matchId.length; i++) {
         hash = (hash << 5) - hash + matchId.charCodeAt(i);
@@ -63,11 +62,21 @@ export default function MatchPoll({ matchId, homeName, awayName }: MatchPollProp
   const drawPct = Math.round((counts.draw / total) * 100);
   const awayPct = Math.max(0, 100 - homePct - drawPct);
 
+  const getButtonClass = (choice: VoteChoice) => {
+    if (selected === choice) {
+      return 'relative overflow-hidden rounded-xl border-2 border-[#C6F432] bg-[#C6F432]/20 px-3 py-2.5 text-center transition-all shadow-[0_0_15px_rgba(198,244,50,0.25)]';
+    }
+    if (selected) {
+      return 'relative overflow-hidden rounded-xl border border-white/10 bg-bg-800/60 px-3 py-2.5 text-center opacity-75 transition-all';
+    }
+    return 'group relative overflow-hidden rounded-xl border border-white/10 bg-bg-700/60 hover:border-[#C6F432] hover:bg-[#C6F432] px-3 py-2.5 text-center transition-all cursor-pointer';
+  };
+
   return (
     <div className="glass-card border border-white/10 rounded-xl p-4 mb-4">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Trophy className="w-4 h-4 text-accent-400" />
+          <Trophy className="w-4 h-4 text-[#C6F432]" />
           <span className="text-sm font-bold text-white">پێشبینیت چییە؟ کێ یارییەکە دەباتەوە؟</span>
         </div>
         {selected && (
@@ -80,16 +89,14 @@ export default function MatchPoll({ matchId, homeName, awayName }: MatchPollProp
           type="button"
           onClick={() => handleVote('home')}
           disabled={Boolean(selected)}
-          className={
-            selected === 'home'
-              ? 'relative overflow-hidden rounded-xl border border-accent-500 bg-accent-500/20 px-3 py-2.5 text-center transition-all'
-              : 'relative overflow-hidden rounded-xl border border-white/10 bg-bg-700/60 hover:bg-bg-600 px-3 py-2.5 text-center transition-all disabled:opacity-90'
-          }
+          className={getButtonClass('home')}
         >
           <div className="relative z-10 flex flex-col items-center gap-1">
-            <span className="text-xs font-bold text-white truncate max-w-full">{homeName}</span>
+            <span className="text-xs font-bold text-white group-hover:text-black transition-colors truncate max-w-full">
+              {homeName}
+            </span>
             {selected && (
-              <span className="text-sm font-extrabold text-accent-400">{homePct}%</span>
+              <span className="text-sm font-extrabold text-[#C6F432]">{homePct}%</span>
             )}
           </div>
         </button>
@@ -98,16 +105,14 @@ export default function MatchPoll({ matchId, homeName, awayName }: MatchPollProp
           type="button"
           onClick={() => handleVote('draw')}
           disabled={Boolean(selected)}
-          className={
-            selected === 'draw'
-              ? 'relative overflow-hidden rounded-xl border border-accent-500 bg-accent-500/20 px-3 py-2.5 text-center transition-all'
-              : 'relative overflow-hidden rounded-xl border border-white/10 bg-bg-700/60 hover:bg-bg-600 px-3 py-2.5 text-center transition-all disabled:opacity-90'
-          }
+          className={getButtonClass('draw')}
         >
           <div className="relative z-10 flex flex-col items-center gap-1">
-            <span className="text-xs font-bold text-slatey-300">یەکسانبوون</span>
+            <span className="text-xs font-bold text-slatey-300 group-hover:text-black transition-colors">
+              یەکسانبوون
+            </span>
             {selected && (
-              <span className="text-sm font-extrabold text-accent-400">{drawPct}%</span>
+              <span className="text-sm font-extrabold text-[#C6F432]">{drawPct}%</span>
             )}
           </div>
         </button>
@@ -116,16 +121,14 @@ export default function MatchPoll({ matchId, homeName, awayName }: MatchPollProp
           type="button"
           onClick={() => handleVote('away')}
           disabled={Boolean(selected)}
-          className={
-            selected === 'away'
-              ? 'relative overflow-hidden rounded-xl border border-accent-500 bg-accent-500/20 px-3 py-2.5 text-center transition-all'
-              : 'relative overflow-hidden rounded-xl border border-white/10 bg-bg-700/60 hover:bg-bg-600 px-3 py-2.5 text-center transition-all disabled:opacity-90'
-          }
+          className={getButtonClass('away')}
         >
           <div className="relative z-10 flex flex-col items-center gap-1">
-            <span className="text-xs font-bold text-white truncate max-w-full">{awayName}</span>
+            <span className="text-xs font-bold text-white group-hover:text-black transition-colors truncate max-w-full">
+              {awayName}
+            </span>
             {selected && (
-              <span className="text-sm font-extrabold text-accent-400">{awayPct}%</span>
+              <span className="text-sm font-extrabold text-[#C6F432]">{awayPct}%</span>
             )}
           </div>
         </button>
@@ -133,4 +136,3 @@ export default function MatchPoll({ matchId, homeName, awayName }: MatchPollProp
     </div>
   );
 }
-
