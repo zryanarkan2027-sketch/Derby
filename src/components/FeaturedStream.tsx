@@ -4,6 +4,7 @@ import { incrementClickCount } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
 import MatchPoll from '@/components/MatchPoll';
+import ShareMatchButton from '@/components/ShareMatchButton';
 import {
   useHeartbeat,
   useLiveCounts,
@@ -340,6 +341,11 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
             </div>
           </div>
         )}
+      </div>
+
+      {/* Share Match Button */}
+      <div className="px-4 pt-3 flex justify-end bg-bg-800/40">
+        <ShareMatchButton title={current.title} />
       </div>
 
       {!isWaitingForKickoff && (current.servers.length > 1 || started || hasScheduledTime) && (
