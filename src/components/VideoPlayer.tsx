@@ -3,6 +3,7 @@ import type { StreamLink } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
 import MatchPoll from '@/components/MatchPoll';
+import ShareMatchButton from '@/components/ShareMatchButton';
 import { ShieldCheck, Radio, Play, RefreshCw, Eye, Clock } from 'lucide-react';
 import {
   useHeartbeat,
@@ -118,7 +119,6 @@ export default function VideoPlayer({
   const [secondsLeft, setSecondsLeft] = useState<number>(() => getSecondsUntilMatch(timeLabel));
   const failoverTimerRef = useRef<number | null>(null);
 
-  // Auto-failover to the next server after 4 seconds if current stream fails
   const handleStreamError = useCallback(() => {
     if (links.length <= 1) return;
     if (failoverTimerRef.current) window.clearTimeout(failoverTimerRef.current);
@@ -318,6 +318,11 @@ export default function VideoPlayer({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Share Match Button */}
+      <div className="mb-3 flex justify-end">
+        <ShareMatchButton title={matchTitle} />
       </div>
 
       {/* Match Prediction Poll */}
