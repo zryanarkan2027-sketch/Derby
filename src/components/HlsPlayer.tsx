@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Maximize, Minimize } from 'lucide-react';
+import { Maximize, Minimize, PictureInPicture2, Wifi, WifiOff } from 'lucide-react';
 
 const HLS_MODULE_URL = 'https://jsdelivr.net';
 
@@ -41,13 +41,32 @@ export default function HlsPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [canPip, setCanPip] = useState(false);
 
   useEffect(() => {
+    setCanPip(
+      typeof document !== 'undefined' &&
+        'pictureInPictureEnabled' in document &&
+        Boolean(document.pictureInPictureEnabled)
+    );
+
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
     };
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   const toggleFullscreen = async () => {
@@ -70,13 +89,38 @@ export default function HlsPlayer({
     }
   };
 
+  const togglePip = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (video.requestPictureInPicture) {
+        await video.requestPictureInPicture();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     setFailed(false);
+    setIsBuffering(true);
+
+    const onWaiting = () => setIsBuffering(true);
+    const onPlaying = () => setIsBuffering(false);
+    const onCanPlay = () => setIsBuffering(false);
+
+    video.addEventListener('waiting', onWaiting);
+    video.addEventListener('playing', onPlaying);
+    video.addEventListener('canplay', onCanPlay);
 
     const handleFail = () => {
       setFailed(true);
+      setIsBuffering(false);
       onError?.();
     };
 
@@ -89,6 +133,9 @@ export default function HlsPlayer({
       video.addEventListener('loadedmetadata', play, { once: true });
       video.addEventListener('error', handleFail);
       return () => {
+        video.removeEventListener('waiting', onWaiting);
+        video.removeEventListener('playing', onPlaying);
+        video.removeEventListener('canplay', onCanPlay);
         video.removeEventListener('error', handleFail);
         video.removeAttribute('src');
         video.load();
@@ -119,6 +166,9 @@ export default function HlsPlayer({
 
     return () => {
       cancelled = true;
+      video.removeEventListener('waiting', onWaiting);
+      video.removeEventListener('playing', onPlaying);
+      video.removeEventListener('canplay', onCanPlay);
       hls?.destroy();
     };
   }, [url, onError]);
@@ -135,20 +185,57 @@ export default function HlsPlayer({
         autoPlay
       />
 
+      {/* Derby Watermark Logo */}
       <img
         src="/icon-192.png"
         alt="Derby"
         className="absolute bottom-14 right-8 sm:bottom-16 sm:right-14 z-30 w-9 h-9 sm:w-11 sm:h-11 object-contain pointer-events-none select-none drop-shadow-md"
       />
 
-      <button
-        type="button"
-        onClick={toggleFullscreen}
-        title={isFullscreen ? 'دەرچوون لە شاشەی تەواو' : 'شاشەی تەواو'}
-        className="absolute top-3 left-3 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm text-xs font-medium transition-opacity opacity-90 hover:opacity-100"
-      >
-        {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
-      </button>
+      {/* Top Left Controls: Fullscreen + Picture-in-Picture */}
+      <div className="absolute top-3 left-3 z-30 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          title={isFullscreen ? 'دەرچوون لە شاشەی تەواو' : 'شاشەی تەواو'}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm text-xs font-medium transition-opacity opacity-90 hover:opacity-100"
+        >
+          {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+        </button>
+
+        {canPip && (
+          <button
+            type="button"
+            onClick={togglePip}
+            title="پەنجەرەی بچووک (Picture-in-Picture)"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm text-xs font-medium transition-opacity opacity-90 hover:opacity-100"
+          >
+            <PictureInPicture2 className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Top Right Connection Status Indicator */}
+      {!failed && (
+        <div className="absolute top-3 right-3 z-30 pointer-events-none select-none">
+          {!isOnline ? (
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/80 text-white text-[11px] font-bold backdrop-blur-sm">
+              <WifiOff className="w-3.5 h-3.5" />
+              ئینتەرنێت پچڕاوە
+            </span>
+          ) : isBuffering ? (
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/80 text-black text-[11px] font-bold backdrop-blur-sm">
+              <Wifi className="w-3.5 h-3.5 animate-pulse" />
+              ئینتەرنێت خاوە...
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/55 border border-white/10 text-[#C6F432] text-[11px] font-semibold backdrop-blur-sm opacity-85">
+              <Wifi className="w-3.5 h-3.5" />
+              پەیوەندی جێگیرە
+            </span>
+          )}
+        </div>
+      )}
 
       {failed && (
         <div className="absolute inset-0 flex items-center justify-center p-4 text-center bg-black/80 z-40">
