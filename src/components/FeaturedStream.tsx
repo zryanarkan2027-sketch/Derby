@@ -1,7 +1,4 @@
-import { useEffect, useState } from 'react';
-import { Tv, Play, RefreshCw, Eye, Clock } from 'lucide-react';
-import { incrementClickCount } from '@/data/streamUrls';
-import { classifyStream } from '@/data/streamKinds';import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Tv, Play, RefreshCw, Eye, Clock } from 'lucide-react';
 import { incrementClickCount } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
@@ -31,7 +28,6 @@ function withAutoplay(url: string): string {
   return url.includes('?') ? url + '&autoplay=1' : url + '?autoplay=1';
 }
 
-/** Extracts two team names if title has "vs" or "-" (e.g. "بەرشەلۆنە vs ڕیاڵ مەدرید 23:00") */
 function parseFeaturedTeams(title: string): { home: string; away: string } {
   const cleaned = title
     .replace(/پەخشی ڕاستەوخۆی یاری|پەخشی ڕاستەوخۆی|پەخشی ڕاستەوخۆ|یاری/g, '')
@@ -51,7 +47,6 @@ function parseFeaturedTeams(title: string): { home: string; away: string } {
   };
 }
 
-/** Extracts time like 23:00 or 02:00 from the title and calculates remaining seconds (Erbil time) */
 function getSecondsUntilFeatured(title?: string): number {
   if (!title) return 0;
 
@@ -72,7 +67,6 @@ function getSecondsUntilFeatured(title?: string): number {
   const now = new Date(erbilNowStr);
 
   const target = new Date(now);
-  // Open stream 5 minutes before kickoff
   target.setHours(hour, minute - 5, 0, 0);
 
   if (target.getTime() <= now.getTime() && now.getTime() - target.getTime() > 3600 * 1000) {
@@ -142,7 +136,6 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
     getSecondsUntilFeatured(currentTitle)
   );
 
-  // Auto-failover to next server after 4 seconds if stream fails
   const handleStreamError = useCallback(() => {
     if (serverCount <= 1) return;
     if (failoverTimerRef.current) window.clearTimeout(failoverTimerRef.current);
@@ -400,89 +393,5 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
         </div>
       )}
     </div>
-  );
-}
-
-import HlsPlayer from '@/components/HlsPlayer';
-import {
-  useHeartbeat,
-  useLiveCounts,
-  serverKey,
-  viewersOf,
-  MIN_VIEWERS_TO_SHOW,
-} from '@/data/liveViewers';
-
-export interface FeaturedServer {
-  name: string;
-  url: string;
-}
-
-export interface FeaturedItem {
-  id: string;
-  title: string;
-  servers: FeaturedServer[];
-}
-
-function withAutoplay(url: string): string {
-  if (!/youtube\.com\/embed\//.test(url)) return url;
-  return url.includes('?') ? url + '&autoplay=1' : url + '?autoplay=1';
-}
-
-/** Extracts time like 23:00 or 02:00 from the title and calculates remaining seconds (Erbil time) */
-function getSecondsUntilFeatured(title?: string): number {
-  if (!title) return 0;
-
-  const normalized = title.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
-  const match = normalized.match(/(\d{1,2}):(\d{2})/);
-  if (!match) return 0;
-
-  let hour = parseInt(match[1], 10);
-  const minute = parseInt(match[2], 10);
-
-  if ((/pm|د\.ن|شەو|ئێوارە/i.test(normalized)) && hour < 12) {
-    hour += 12;
-  } else if ((/am|پ\.ن|بەیانی/i.test(normalized)) && hour === 12) {
-    hour = 0;
-  }
-
-  const erbilNowStr = new Date().toLocaleString('en-US', { timeZone: 'Asia/Baghdad' });
-  const now = new Date(erbilNowStr);
-
-  const target = new Date(now);
-  // Open stream 5 minutes before kickoff
-  target.setHours(hour, minute - 5, 0, 0);
-
-  if (target.getTime() <= now.getTime() && now.getTime() - target.getTime() > 3600 * 1000) {
-    target.setDate(target.getDate() + 1);
-  }
-
-  const diffSeconds = Math.floor((target.getTime() - now.getTime()) / 1000);
-
-  if (diffSeconds > 0 && diffSeconds <= 82800) {
-    return diffSeconds;
-  }
-  return 0;
-}
-
-function Playback({ url, title }: { url: string; title: string }) {
-  if (classifyStream(url) === 'hls') {
-    return <HlsPlayer url={url.trim()} title={title} />;
-  }
-  return (
-    <>
-      <iframe
-        src={withAutoplay(url.trim())}
-        title={title}
-        className="w-full h-full border-0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-        allowFullScreen
-        referrerPolicy="strict-origin-when-cross-origin"
-      />
-      <img
-        src="/icon-192.png"
-        alt="Derby"
-        className="absolute bottom-14 right-8 sm:bottom-16 sm:right-14 z-30 w-9 h-9 sm:w-11 sm:h-11 object-contain pointer-events-none select-none drop-shadow-md"
-      />
-    </>
   );
 }
