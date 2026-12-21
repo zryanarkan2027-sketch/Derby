@@ -115,10 +115,13 @@ export default function VideoPlayer({
       .filter((s): s is { name: string; url: string; idx: number } => Boolean(s.url));
   }, [streams, streamUrl]);
 
-  const [active, setActive] = useState(0);
-  const [started, setStarted] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-  const [secondsLeft, setSecondsLeft] = useState<number>(() => getSecondsUntilMatch(timeLabel));
+   const hours = Math.floor(secondsLeft / 3600);
+  const mins = Math.floor((secondsLeft % 3600) / 60);
+  const secs = secondsLeft % 60;
+  const formattedCountdown =
+    hours > 0
+      ? String(hours).padStart(2, '0') + ':' + String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0')
+      : String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
 
   useEffect(() => {
     setSecondsLeft(getSecondsUntilMatch(timeLabel));
@@ -171,9 +174,12 @@ export default function VideoPlayer({
               </span>
             )}
             {isWaitingForKickoff ? (
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-accent-400 bg-accent-500/10 border border-accent-500/20 px-2.5 py-0.5 rounded-full">
-                <Clock className="w-3.5 h-3.5" />
-                پەخش ئامادەکراوە
+              <span className="text-accent-400 text-xs sm:text-sm font-bold">
+                {hours > 0
+                    ? hours + ' کاتژمێر و ' + mins + ' خولەک ماوە بۆ دەستپێکردنی یارییەکە'
+                     : mins > 0
+                      ? mins + ' خولەک ماوە بۆ دەستپێکردنی یارییەکە'
+                       : 'کەمتر لە خولەکێک ماوە بۆ یارییەکە'}
               </span>
             ) : (
               <span className="flex items-center gap-1.5 text-xs font-semibold text-live-400 bg-live-500/10 border border-live-500/20 px-2.5 py-0.5 rounded-full">
