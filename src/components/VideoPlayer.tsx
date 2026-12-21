@@ -3,8 +3,9 @@ import type { StreamLink } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
 import MatchPoll from '@/components/MatchPoll';
+import MatchResultCard from '@/components/MatchResultCard';
 import ShareMatchButton from '@/components/ShareMatchButton';
-import { ShieldCheck, Radio, Play, RefreshCw, Eye, Clock } from 'lucide-react';
+import { ShieldCheck, Radio, Play, RefreshCw, Eye, Clock, CheckCircle2 } from 'lucide-react';
 import {
   useHeartbeat,
   useLiveCounts,
@@ -30,9 +31,12 @@ interface VideoPlayerProps {
   onPlay?: () => void;
   /** Match id: used to count how many people are watching right now */
   streamId?: string;
+  /** Match status: upcoming | live | finished */
+  status?: 'upcoming' | 'live' | 'finished';
+  homeScore?: number | string;
+  awayScore?: number | string;
 }
 
-/** Turns YouTube watch/live/short links into embed links. Only http(s) is allowed. */
 function normalizeUrl(raw?: string): string | null {
   const url = (raw || '').trim();
   if (!url) return null;
@@ -53,9 +57,8 @@ function withAutoplay(url: string): string {
   return url.includes('?') ? url + '&autoplay=1' : url + '?autoplay=1';
 }
 
-/** Calculates remaining seconds until 5 minutes before kickoff based on Erbil time (Asia/Baghdad) */
-function getSecondsUntilMatch(timeLabel?: string): number {
-  if (!timeLabel) return 0;
+function getSecondsUntilMatch(timeLabel?: string, status?: string): number {
+  if (!timeLabel || status === 'finished' || status === 'live') return 0;
 
   const normalized = timeLabel.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
   const match = normalized.match(/(\d{1,2}):(\d{2})/);
@@ -74,7 +77,6 @@ function getSecondsUntilMatch(timeLabel?: string): number {
   const now = new Date(erbilNowStr);
 
   const target = new Date(now);
-  // Open stream 5 minutes before kickoff
   target.setHours(hour, minute - 5, 0, 0);
 
   if (target.getTime() <= now.getTime() && now.getTime() - target.getTime() > 3600 * 1000) {
@@ -100,7 +102,12 @@ export default function VideoPlayer({
   timeLabel,
   onPlay,
   streamId,
+  status,
+  homeScore,
+  awayScore,
 }: VideoPlayerProps) {
+  const isFinished = status === 'finished';
+
   const links = useMemo(() => {
     const source: StreamLink[] =
       streams && streams.length > 0
@@ -116,17 +123,19 @@ export default function VideoPlayer({
   const [active, setActive] = useState(0);
   const [started, setStarted] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const [secondsLeft, setSecondsLeft] = useState<number>(() => getSecondsUntilMatch(timeLabel));
+  const [secondsLeft, setSecondsLeft] = useState<number>(() =>
+    getSecondsUntilMatch(timeLabel, status)
+  );
   const failoverTimerRef = useRef<number | null>(null);
 
   const handleStreamError = useCallback(() => {
-    if (links.length <= 1) return;
+    if (links.length <= 1 || isFinished) return;
     if (failoverTimerRef.current) window.clearTimeout(failoverTimerRef.current);
     failoverTimerRef.current = window.setTimeout(() => {
       setActive((prev) => (prev + 1) % links.length);
       setReloadKey((k) => k + 1);
     }, 4000);
-  }, [links.length]);
+  }, [links.length, isFinished]);
 
   useEffect(() => {
     return () => {
@@ -135,9 +144,13 @@ export default function VideoPlayer({
   }, []);
 
   useEffect(() => {
-    setSecondsLeft(getSecondsUntilMatch(timeLabel));
+    if (isFinished) {
+      setSecondsLeft(0);
+      return;
+    }
+    setSecondsLeft(getSecondsUntilMatch(timeLabel, status));
     const timer = setInterval(() => {
-      const rem = getSecondsUntilMatch(timeLabel);
+      const rem = getSecondsUntilMatch(timeLabel, status);
       setSecondsLeft(rem);
       if (rem === 0 && links.length > 0) {
         setStarted((prev) => {
@@ -147,16 +160,20 @@ export default function VideoPlayer({
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [timeLabel, links.length, onPlay]);
+  }, [timeLabel, status, isFinished, links.length, onPlay]);
 
   const activeLink = links.length > 0 ? links[Math.min(active, links.length - 1)] : null;
-  useHeartbeat(started && secondsLeft === 0 && streamId && activeLink ? serverKey(streamId, activeLink.idx) : null);
+  useHeartbeat(
+    !isFinished && started && secondsLeft === 0 && streamId && activeLink
+      ? serverKey(streamId, activeLink.idx)
+      : null
+  );
   const liveCounts = useLiveCounts();
   const viewers = streamId ? viewersOf(liveCounts, streamId) : 0;
 
   const hasStream = links.length > 0;
   const current = links[Math.min(active, Math.max(links.length - 1, 0))];
-  const isWaitingForKickoff = hasStream && secondsLeft > 0;
+  const isWaitingForKickoff = !isFinished && hasStream && secondsLeft > 0;
 
   const hours = Math.floor(secondsLeft / 3600);
   const mins = Math.floor((secondsLeft % 3600) / 60);
@@ -172,32 +189,39 @@ export default function VideoPlayer({
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-accent-400" />
           <span className="text-sm font-medium text-accent-400">
-            ناوەندی پەخش و ڕووماڵی ڕاستەوخۆ
+            {isFinished ? 'ئەنجامی کۆتایی یارییەکە' : 'ناوەندی پەخش و ڕووماڵی ڕاستەوخۆ'}
           </span>
         </div>
-        {hasStream && (
-          <div className="flex items-center gap-2">
-            {viewers >= MIN_VIEWERS_TO_SHOW && (
-              <span
-                className="flex items-center gap-1 text-xs text-slatey-300 bg-bg-600/60 rounded-full px-2.5 py-0.5"
-                title="ئێستا سەیری دەکەن"
-              >
-                <Eye className="w-3 h-3" />
-                {viewers} بینەر
-              </span>
-            )}
-            {isWaitingForKickoff ? (
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-accent-400 bg-accent-500/10 border border-accent-500/20 px-2.5 py-0.5 rounded-full">
-                <Clock className="w-3.5 h-3.5" />
-                پەخش ئامادەکراوە
-              </span>
-            ) : (
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-live-400 bg-live-500/10 border border-live-500/20 px-2.5 py-0.5 rounded-full">
-                <span className="w-2 h-2 rounded-full bg-live-500 animate-pulse" />
-                پەخش بەردەستە
-              </span>
-            )}
-          </div>
+        {isFinished ? (
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-slatey-300 bg-bg-600/80 border border-white/10 px-2.5 py-0.5 rounded-full">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#C6F432]" />
+            کۆتایی هات
+          </span>
+        ) : (
+          hasStream && (
+            <div className="flex items-center gap-2">
+              {viewers >= MIN_VIEWERS_TO_SHOW && (
+                <span
+                  className="flex items-center gap-1 text-xs text-slatey-300 bg-bg-600/60 rounded-full px-2.5 py-0.5"
+                  title="ئێستا سەیری دەکەن"
+                >
+                  <Eye className="w-3 h-3" />
+                  {viewers} بینەر
+                </span>
+              )}
+              {isWaitingForKickoff ? (
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-accent-400 bg-accent-500/10 border border-accent-500/20 px-2.5 py-0.5 rounded-full">
+                  <Clock className="w-3.5 h-3.5" />
+                  پەخش ئامادەکراوە
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-live-400 bg-live-500/10 border border-live-500/20 px-2.5 py-0.5 rounded-full">
+                  <span className="w-2 h-2 rounded-full bg-live-500 animate-pulse" />
+                  پەخش بەردەستە
+                </span>
+              )}
+            </div>
+          )
         )}
       </div>
 
@@ -206,7 +230,7 @@ export default function VideoPlayer({
         className="relative w-full overflow-hidden rounded-xl border border-white/10 bg-bg-900 shadow-2xl mb-3"
         style={{ aspectRatio: '16/9' }}
       >
-        {hasStream && current && started && !isWaitingForKickoff ? (
+        {!isFinished && hasStream && current && started && !isWaitingForKickoff ? (
           classifyStream(current.url) === 'hls' ? (
             <HlsPlayer
               key={active + '-' + reloadKey}
@@ -251,6 +275,15 @@ export default function VideoPlayer({
               <rect x="660" y="115" width="110" height="220" stroke="#C6F432" strokeWidth="3" />
             </svg>
 
+            {/* Derby Watermark Logo on Finished Screen */}
+            {isFinished && (
+              <img
+                src="/icon-192.png"
+                alt="Derby"
+                className="absolute top-3 right-3 sm:top-4 sm:right-4 w-7 h-7 sm:w-9 sm:h-9 object-contain opacity-90"
+              />
+            )}
+
             <div className="relative z-10 flex flex-col items-center text-center gap-3 sm:gap-4 w-full max-w-lg">
               {/* Teams */}
               {homeName && awayName ? (
@@ -262,9 +295,22 @@ export default function VideoPlayer({
                     </span>
                   </div>
                   <div className="flex flex-col items-center shrink-0">
-                    <span className="text-slatey-400 text-xs font-bold">VS</span>
-                    {timeLabel && (
-                      <span className="text-white font-bold text-lg sm:text-2xl mt-1">{timeLabel}</span>
+                    {isFinished ? (
+                      <>
+                        <span className="text-[11px] font-bold text-[#C6F432] bg-[#C6F432]/10 border border-[#C6F432]/30 px-2.5 py-0.5 rounded-full mb-1">
+                          کۆتایی هات
+                        </span>
+                        <span dir="ltr" className="text-white font-extrabold text-3xl sm:text-5xl tracking-wider">
+                          {homeScore ?? 0} - {awayScore ?? 0}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-slatey-400 text-xs font-bold">VS</span>
+                        {timeLabel && (
+                          <span className="text-white font-bold text-lg sm:text-2xl mt-1">{timeLabel}</span>
+                        )}
+                      </>
                     )}
                   </div>
                   <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
@@ -278,7 +324,11 @@ export default function VideoPlayer({
                 <h3 className="text-white font-bold text-base sm:text-lg">{matchTitle}</h3>
               )}
 
-              {isWaitingForKickoff ? (
+              {isFinished ? (
+                <p className="text-slatey-400 text-xs sm:text-sm">
+                  پەخشی ڕاستەوخۆی ئەم یارییە کۆتایی هاتووە
+                </p>
+              ) : isWaitingForKickoff ? (
                 <div className="flex flex-col items-center gap-1.5 bg-black/50 border border-accent-500/30 backdrop-blur-md px-5 py-2.5 rounded-2xl shadow-lg">
                   <span className="text-accent-400 text-xs sm:text-sm font-bold">
                     {hours > 0
@@ -325,8 +375,8 @@ export default function VideoPlayer({
         <ShareMatchButton title={matchTitle} />
       </div>
 
-      {/* Match Prediction Poll */}
-      {homeName && awayName && (
+      {/* Match Prediction Poll (Automatically hidden when match finishes) */}
+      {!isFinished && homeName && awayName && (
         <MatchPoll
           matchId={streamId || matchTitle}
           homeName={homeName}
@@ -334,8 +384,21 @@ export default function VideoPlayer({
         />
       )}
 
+      {/* Story Result Card */}
+      {homeName && awayName && (
+        <MatchResultCard
+          homeName={homeName}
+          awayName={awayName}
+          homeLogo={homeLogo}
+          awayLogo={awayLogo}
+          homeScore={isFinished || status === 'live' ? homeScore : undefined}
+          awayScore={isFinished || status === 'live' ? awayScore : undefined}
+          statusLabel={isFinished ? 'ئەنجامی کۆتایی' : timeLabel}
+        />
+      )}
+
       {/* Link picker + refresh */}
-      {hasStream && !isWaitingForKickoff && (
+      {!isFinished && hasStream && !isWaitingForKickoff && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {links.length > 1 &&
             links.map((l, i) => (
@@ -370,7 +433,7 @@ export default function VideoPlayer({
         </div>
       )}
 
-      {hasStream && started && !isWaitingForKickoff && (
+      {!isFinished && hasStream && started && !isWaitingForKickoff && (
         <p className="mt-2 text-[11px] text-slatey-400">
           ئەگەر پەخشەکە وەستا، تازەی بکەرەوە
           {links.length > 1 ? ' یان لینکێکی تر هەڵبژێرە.' : '.'}
