@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { StreamLink } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
-import { ShieldCheck, Radio, Play, RefreshCw, Eye } from 'lucide-react';
+import { ShieldCheck, Radio, Play, RefreshCw, Eye, Clock } from 'lucide-react';
 import {
   useHeartbeat,
   useLiveCounts,
@@ -35,7 +35,7 @@ function normalizeUrl(raw?: string): string | null {
   const url = (raw || '').trim();
   if (!url) return null;
   if (!/^https?:\/\//i.test(url)) return null;
-  if (classifyStream(url) === 'blocked') return null; // cannot play inside the page
+  if (classifyStream(url) === 'blocked') return null;
 
   const yt = url.match(
     /(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
@@ -49,6 +49,46 @@ function normalizeUrl(raw?: string): string | null {
 function withAutoplay(url: string): string {
   if (!/youtube\.com\/embed\//.test(url)) return url;
   return url.includes('?') ? url + '&autoplay=1' : url + '?autoplay=1';
+}
+
+/** Calculates remaining seconds until kickoff based on Erbil time (Asia/Baghdad) */
+function getSecondsUntilMatch(timeLabel?: string): number {
+  if (!timeLabel) return 0;
+
+  // Convert Arabic/Kurdish digits to English digits
+  const normalized = timeLabel.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
+  const match = normalized.match(/(\d{1,2}):(\d{2})/);
+  if (!match) return 0;
+
+  let hour = parseInt(match[1], 10);
+  const minute = parseInt(match[2], 10);
+
+  // Handle PM/AM indicators if present (e.g., 10:30 PM or د.ن / شەو)
+  if ((/pm|د\.ن|شەو|ئێوارە/i.test(normalized)) && hour < 12) {
+    hour += 12;
+  } else if ((/am|پ\.ن|بەیانی/i.test(normalized)) && hour === 12) {
+    hour = 0;
+  }
+
+  // Get current time in Erbil (Asia/Baghdad)
+  const erbilNowStr = new Date().toLocaleString('en-US', { timeZone: 'Asia/Baghdad' });
+  const now = new Date(erbilNowStr);
+
+  const target = new Date(now);
+  target.setHours(hour, minute - 5, 0, 0);
+
+  // If match is at e.g. 02:00 AM and current time is 11:30 PM, target is tomorrow
+  if (target.getTime() < now.getTime() && now.getHours() >= 18 && hour <= 5) {
+    target.setDate(target.getDate() + 1);
+  }
+
+  const diffSeconds = Math.floor((target.getTime() - now.getTime()) / 1000);
+
+  // Only activate countdown if match is within the next 2 hours (7200 seconds)
+  if (diffSeconds > 0 && diffSeconds <= 7200) {
+    return diffSeconds;
+  }
+  return 0;
 }
 
 export default function VideoPlayer({
@@ -78,15 +118,37 @@ export default function VideoPlayer({
   const [active, setActive] = useState(0);
   const [started, setStarted] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState<number>(() => getSecondsUntilMatch(timeLabel));
 
-  // While a visitor is watching, count them as "watching now" (anonymous sign of life)
+  useEffect(() => {
+    setSecondsLeft(getSecondsUntilMatch(timeLabel));
+    const timer = setInterval(() => {
+      const rem = getSecondsUntilMatch(timeLabel);
+      setSecondsLeft(rem);
+      // Auto-start stream when countdown hits 0
+      if (rem === 0 && links.length > 0) {
+        setStarted((prev) => {
+          if (!prev) onPlay?.();
+          return true;
+        });
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [timeLabel, links.length, onPlay]);
+
   const activeLink = links.length > 0 ? links[Math.min(active, links.length - 1)] : null;
-  useHeartbeat(started && streamId && activeLink ? serverKey(streamId, activeLink.idx) : null);
+  useHeartbeat(started && secondsLeft === 0 && streamId && activeLink ? serverKey(streamId, activeLink.idx) : null);
   const liveCounts = useLiveCounts();
   const viewers = streamId ? viewersOf(liveCounts, streamId) : 0;
 
   const hasStream = links.length > 0;
   const current = links[Math.min(active, Math.max(links.length - 1, 0))];
+  const isWaitingForKickoff = hasStream && secondsLeft > 0;
+
+  const mins = Math.floor(secondsLeft / 60);
+  const secs = secondsLeft % 60;
+  const formattedCountdown =
+    String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
   return (
     <div className="mb-3">
       {/* Header row */}
@@ -108,10 +170,17 @@ export default function VideoPlayer({
                 {viewers} بینەر
               </span>
             )}
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-live-400 bg-live-500/10 border border-live-500/20 px-2.5 py-0.5 rounded-full">
-              <span className="w-2 h-2 rounded-full bg-live-500 animate-pulse" />
-              پەخش بەردەستە
-            </span>
+            {isWaitingForKickoff ? (
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-accent-400 bg-accent-500/10 border border-accent-500/20 px-2.5 py-0.5 rounded-full">
+                <Clock className="w-3.5 h-3.5" />
+                پەخش ئامادەکراوە
+              </span>
+            ) : (
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-live-400 bg-live-500/10 border border-live-500/20 px-2.5 py-0.5 rounded-full">
+                <span className="w-2 h-2 rounded-full bg-live-500 animate-pulse" />
+                پەخش بەردەستە
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -121,7 +190,7 @@ export default function VideoPlayer({
         className="relative w-full overflow-hidden rounded-xl border border-white/10 bg-bg-900 shadow-2xl"
         style={{ aspectRatio: '16/9' }}
       >
-          {hasStream && current && started ? (
+        {hasStream && current && started && !isWaitingForKickoff ? (
           classifyStream(current.url) === 'hls' ? (
             <HlsPlayer
               key={active + '-' + reloadKey}
@@ -192,7 +261,19 @@ export default function VideoPlayer({
                 <h3 className="text-white font-bold text-base sm:text-lg">{matchTitle}</h3>
               )}
 
-              {hasStream ? (
+              {isWaitingForKickoff ? (
+                <div className="flex flex-col items-center gap-1.5 bg-black/50 border border-accent-500/30 backdrop-blur-md px-5 py-2.5 rounded-2xl shadow-lg">
+                  <span className="text-accent-400 text-xs sm:text-sm font-bold">
+                    {mins > 0 ? mins + ' خولەک ماوە بۆ دەستپێکردنی یارییەکە' : 'کەمتر لە خولەکێک ماوە بۆ یارییەکە'}
+                  </span>
+                  <span dir="ltr" className="text-white font-mono font-extrabold text-2xl sm:text-3xl tracking-wider">
+                    {formattedCountdown}
+                  </span>
+                  <span className="text-slatey-400 text-[11px]">
+                    پەخشەکە بە شێوەی خۆکار دەست پێدەکات
+                  </span>
+                </div>
+              ) : hasStream ? (
                 <button
                   onClick={() => {
                     setStarted(true);
@@ -219,7 +300,7 @@ export default function VideoPlayer({
       </div>
 
       {/* Link picker + refresh */}
-      {hasStream && (
+      {hasStream && !isWaitingForKickoff && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {links.length > 1 &&
             links.map((l, i) => (
@@ -254,7 +335,7 @@ export default function VideoPlayer({
         </div>
       )}
 
-      {hasStream && started && (
+      {hasStream && started && !isWaitingForKickoff && (
         <p className="mt-2 text-[11px] text-slatey-400">
           ئەگەر پەخشەکە وەستا، تازەی بکەرەوە
           {links.length > 1 ? ' یان لینکێکی تر هەڵبژێرە.' : '.'}
