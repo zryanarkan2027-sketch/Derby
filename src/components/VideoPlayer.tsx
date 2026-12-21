@@ -85,7 +85,7 @@ function getSecondsUntilMatch(timeLabel?: string): number {
   const diffSeconds = Math.floor((target.getTime() - now.getTime()) / 1000);
 
   // Only activate countdown if match is within the next 2 hours (7200 seconds)
-  if (diffSeconds > 0 && diffSeconds <= 7200) {
+  if (diffSeconds > 0 && diffSeconds <= 82800) {
     return diffSeconds;
   }
   return 0;
