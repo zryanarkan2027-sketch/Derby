@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Maximize, Minimize, PictureInPicture2, Wifi, WifiOff } from 'lucide-react';
+import { Maximize, Minimize, PictureInPicture2, Wifi, WifiOff, Lock, Unlock } from 'lucide-react';
 
 const HLS_MODULE_URL = 'https://jsdelivr.net';
 
@@ -44,6 +44,7 @@ export default function HlsPlayer({
   const [isBuffering, setIsBuffering] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [canPip, setCanPip] = useState(false);
+  const [isLocked, setIsLocked] = useState(false);
 
   useEffect(() => {
     setCanPip(
@@ -70,6 +71,7 @@ export default function HlsPlayer({
   }, []);
 
   const toggleFullscreen = async () => {
+    if (isLocked) return;
     const container = containerRef.current;
     const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (!container) return;
@@ -90,6 +92,7 @@ export default function HlsPlayer({
   };
 
   const togglePip = async () => {
+    if (isLocked) return;
     const video = videoRef.current;
     if (!video) return;
 
@@ -179,11 +182,19 @@ export default function HlsPlayer({
         ref={videoRef}
         title={title}
         className="w-full h-full"
-        controls
+        controls={!isLocked}
         controlsList="nofullscreen"
         playsInline
         autoPlay
       />
+
+      {/* Transparent Shield when Screen is Locked */}
+      {isLocked && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-20 bg-transparent"
+        />
+      )}
 
       {/* Derby Watermark Logo */}
       <img
@@ -192,31 +203,55 @@ export default function HlsPlayer({
         className="absolute bottom-14 right-8 sm:bottom-16 sm:right-14 z-30 w-9 h-9 sm:w-11 sm:h-11 object-contain pointer-events-none select-none drop-shadow-md"
       />
 
-      {/* Top Left Controls: Fullscreen + Picture-in-Picture */}
+      {/* Top Left Controls: Lock + Fullscreen + Picture-in-Picture */}
       <div className="absolute top-3 left-3 z-30 flex items-center gap-1.5">
         <button
           type="button"
-          onClick={toggleFullscreen}
-          title={isFullscreen ? 'دەرچوون لە شاشەی تەواو' : 'شاشەی تەواو'}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm text-xs font-medium transition-opacity opacity-90 hover:opacity-100"
+          onClick={() => setIsLocked((prev) => !prev)}
+          title={isLocked ? 'کردنەوەی قوفڵی شاشە' : 'قوفڵکردنی شاشە (ڕێگری لە دەستلێدانی هەڵە)'}
+          className={
+            isLocked
+              ? 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C6F432] text-black font-bold text-xs shadow-lg transition-all'
+              : 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm text-xs font-medium transition-opacity opacity-90 hover:opacity-100'
+          }
         >
-          {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+          {isLocked ? (
+            <>
+              <Lock className="w-4 h-4" />
+              <span>قوفڵە</span>
+            </>
+          ) : (
+            <Unlock className="w-4 h-4" />
+          )}
         </button>
 
-        {canPip && (
-          <button
-            type="button"
-            onClick={togglePip}
-            title="پەنجەرەی بچووک (Picture-in-Picture)"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm text-xs font-medium transition-opacity opacity-90 hover:opacity-100"
-          >
-            <PictureInPicture2 className="w-4 h-4" />
-          </button>
+        {!isLocked && (
+          <>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? 'دەرچوون لە شاشەی تەواو' : 'شاشەی تەواو'}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm text-xs font-medium transition-opacity opacity-90 hover:opacity-100"
+            >
+              {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+            </button>
+
+            {canPip && (
+              <button
+                type="button"
+                onClick={togglePip}
+                title="پەنجەرەی بچووک (Picture-in-Picture)"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm text-xs font-medium transition-opacity opacity-90 hover:opacity-100"
+              >
+                <PictureInPicture2 className="w-4 h-4" />
+              </button>
+            )}
+          </>
         )}
       </div>
 
       {/* Top Right Connection Status Indicator */}
-      {!failed && (
+      {!failed && !isLocked && (
         <div className="absolute top-3 right-3 z-30 pointer-events-none select-none">
           {!isOnline ? (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/80 text-white text-[11px] font-bold backdrop-blur-sm">
