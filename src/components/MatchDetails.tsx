@@ -113,7 +113,17 @@ export default function MatchDetails({ match, onBack }: MatchDetailsProps) {
             </span>
           </div>
 
-     {/* Video Player (several links, click-to-play) */}
+          {/* Away team */}
+          <div className="flex flex-col items-center gap-3 flex-1">
+            <TeamLogo team={match.awayTeam} size={72} />
+            <span className="text-base sm:text-lg font-bold text-white text-center">
+              {match.awayTeam.name}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Video Player (several links, click-to-play) */}
       <VideoPlayer
         key={match.id}
         streamId={match.id}
