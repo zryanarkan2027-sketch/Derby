@@ -28,7 +28,15 @@ function loadHls(): Promise<HlsStatic> {
   return hlsPromise;
 }
 
-export default function HlsPlayer({ url, title }: { url: string; title: string }) {
+export default function HlsPlayer({
+  url,
+  title,
+  onError,
+}: {
+  url: string;
+  title: string;
+  onError?: () => void;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
@@ -67,17 +75,21 @@ export default function HlsPlayer({ url, title }: { url: string; title: string }
     if (!video) return;
     setFailed(false);
 
+    const handleFail = () => {
+      setFailed(true);
+      onError?.();
+    };
+
     const play = () => {
       video.play().catch(() => {});
     };
 
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      const onError = () => setFailed(true);
       video.src = url;
       video.addEventListener('loadedmetadata', play, { once: true });
-      video.addEventListener('error', onError);
+      video.addEventListener('error', handleFail);
       return () => {
-        video.removeEventListener('error', onError);
+        video.removeEventListener('error', handleFail);
         video.removeAttribute('src');
         video.load();
       };
@@ -90,26 +102,26 @@ export default function HlsPlayer({ url, title }: { url: string; title: string }
       .then((Hls) => {
         if (cancelled) return;
         if (!Hls.isSupported()) {
-          setFailed(true);
+          handleFail();
           return;
         }
         hls = new Hls({ lowLatencyMode: true });
         hls.on(Hls.Events.ERROR, (_event: unknown, data: unknown) => {
-          if ((data as { fatal?: boolean } | undefined)?.fatal) setFailed(true);
+          if ((data as { fatal?: boolean } | undefined)?.fatal) handleFail();
         });
         hls.on(Hls.Events.MANIFEST_PARSED, play);
         hls.loadSource(url);
         hls.attachMedia(video);
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) handleFail();
       });
 
     return () => {
       cancelled = true;
       hls?.destroy();
     };
-  }, [url]);
+  }, [url, onError]);
 
   return (
     <div ref={containerRef} className="absolute inset-0 bg-black">
@@ -141,7 +153,7 @@ export default function HlsPlayer({ url, title }: { url: string; title: string }
       {failed && (
         <div className="absolute inset-0 flex items-center justify-center p-4 text-center bg-black/80 z-40">
           <p className="text-slatey-300 text-sm">
-            ئەم سێرڤەرە ئێستا کار ناکات. تازەی بکەرەوە یان سێرڤەرێکی تر هەڵبژێرە.
+            ئەم سێرڤەرە وەستا. ئەگەر سێرڤەری تر هەبێت بە شێوەی خۆکار دەگۆڕدرێت...
           </p>
         </div>
       )}
