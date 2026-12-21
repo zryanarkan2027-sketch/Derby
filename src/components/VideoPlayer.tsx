@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StreamLink } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
+import MatchPoll from '@/components/MatchPoll';
 import { ShieldCheck, Radio, Play, RefreshCw, Eye, Clock } from 'lucide-react';
 import {
   useHeartbeat,
@@ -115,6 +116,23 @@ export default function VideoPlayer({
   const [started, setStarted] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState<number>(() => getSecondsUntilMatch(timeLabel));
+  const failoverTimerRef = useRef<number | null>(null);
+
+  // Auto-failover to the next server after 4 seconds if current stream fails
+  const handleStreamError = useCallback(() => {
+    if (links.length <= 1) return;
+    if (failoverTimerRef.current) window.clearTimeout(failoverTimerRef.current);
+    failoverTimerRef.current = window.setTimeout(() => {
+      setActive((prev) => (prev + 1) % links.length);
+      setReloadKey((k) => k + 1);
+    }, 4000);
+  }, [links.length]);
+
+  useEffect(() => {
+    return () => {
+      if (failoverTimerRef.current) window.clearTimeout(failoverTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setSecondsLeft(getSecondsUntilMatch(timeLabel));
@@ -185,7 +203,7 @@ export default function VideoPlayer({
 
       {/* 16:9 player */}
       <div
-        className="relative w-full overflow-hidden rounded-xl border border-white/10 bg-bg-900 shadow-2xl"
+        className="relative w-full overflow-hidden rounded-xl border border-white/10 bg-bg-900 shadow-2xl mb-3"
         style={{ aspectRatio: '16/9' }}
       >
         {hasStream && current && started && !isWaitingForKickoff ? (
@@ -194,6 +212,7 @@ export default function VideoPlayer({
               key={active + '-' + reloadKey}
               url={current.url}
               title={matchTitle + ' - ' + current.name}
+              onError={handleStreamError}
             />
           ) : (
             <>
@@ -300,6 +319,15 @@ export default function VideoPlayer({
           </div>
         )}
       </div>
+
+      {/* Match Prediction Poll */}
+      {homeName && awayName && (
+        <MatchPoll
+          matchId={streamId || matchTitle}
+          homeName={homeName}
+          awayName={awayName}
+        />
+      )}
 
       {/* Link picker + refresh */}
       {hasStream && !isWaitingForKickoff && (
