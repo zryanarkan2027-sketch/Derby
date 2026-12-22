@@ -68,7 +68,7 @@ export default function MatchResultCard({
     ctx.textAlign = 'center';
     ctx.fillText('DERBY LIVE', 540, 154);
 
-    // Status label (e.g., ئەنجامی کۆتایی or یاری ئەمڕۆ)
+    // Status label
     ctx.fillStyle = '#94A3B8';
     ctx.font = 'bold 32px sans-serif';
     ctx.fillText(statusLabel || (hasScore ? 'ئەنجامی کۆتایی یاری' : 'ڕووماڵی تایبەتی یاری'), 540, 260);
@@ -133,7 +133,7 @@ export default function MatchResultCard({
 
           <div className="flex flex-col items-center shrink-0 px-3">
             {hasScore ? (
-              <span dir="ltr" className="text-2xl sm:text-3xl font-black text-[#C6F432] tracking-wider">
+              <span className="text-2xl sm:text-3xl font-black text-[#C6F432] tracking-wider">
                 {homeScore} - {awayScore}
               </span>
             ) : (
@@ -173,4 +173,3 @@ export default function MatchResultCard({
     </div>
   );
 }
-
