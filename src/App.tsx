@@ -345,7 +345,7 @@ function MainApp({ leaguePage }: { leaguePage?: LeaguePage }) {
       {/* Main content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {/* Featured channels (each loads after the visitor taps play) */}
-        <FeaturedStreams items={featured} />
+        <FeaturedStreams items={featured} matches={matches} />
 
         {/* Filter tabs */}
         <FilterTabs
