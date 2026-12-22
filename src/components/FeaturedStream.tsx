@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Tv, Play, RefreshCw, Eye, Clock } from 'lucide-react';
+import { Tv, Play, RefreshCw, Eye, Clock, CheckCircle2 } from 'lucide-react';
 import { incrementClickCount } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
+import type { Match } from '@/data/matches';
 import HlsPlayer from '@/components/HlsPlayer';
 import MatchPoll from '@/components/MatchPoll';
 import ShareMatchButton from '@/components/ShareMatchButton';
@@ -29,7 +30,7 @@ function withAutoplay(url: string): string {
   return url.includes('?') ? url + '&autoplay=1' : url + '?autoplay=1';
 }
 
-function parseFeaturedTeams(title: string): { home: string; away: string } {
+function parseFeaturedTeams(title: string): { home: string; away: string; hasVs: boolean } {
   const cleaned = title
     .replace(/پەخشی ڕاستەوخۆی یاری|پەخشی ڕاستەوخۆی|پەخشی ڕاستەوخۆ|یاری/g, '')
     .replace(/\d{1,2}:\d{2}\s*(?:am|pm|د\.ن|پ\.ن|شەو|ئێوارە|بەیانی)?/gi, '')
@@ -40,16 +41,55 @@ function parseFeaturedTeams(title: string): { home: string; away: string } {
     return {
       home: parts[0].trim(),
       away: parts[1].trim(),
+      hasVs: true,
     };
   }
   return {
     home: 'بردنەوەی یانەی یەکەم',
     away: 'بردنەوەی یانەی دووەم',
+    hasVs: false,
   };
 }
 
+/** Checks if the scheduled match time has already passed by more than 2 hours (finished) */
+function isFeaturedTimeFinished(title?: string): boolean {
+  if (!title) return false;
+  const normalized = title.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
+  const match = normalized.match(/(\d{1,2}):(\d{2})/);
+  if (!match) return false;
+
+  let hour = parseInt(match[1], 10);
+  const minute = parseInt(match[2], 10);
+
+  if ((/pm|د\.ن|شەو|ئێوارە/i.test(normalized)) && hour < 12) {
+    hour += 12;
+  } else if ((/am|پ\.ن|بەیانی/i.test(normalized)) && hour === 12) {
+    hour = 0;
+  }
+
+  const erbilNowStr = new Date().toLocaleString('en-US', { timeZone: 'Asia/Baghdad' });
+  const now = new Date(erbilNowStr);
+  const nowHour = now.getHours();
+
+  // Late night game (e.g. 20:00 - 23:59) and it's now early morning (01:30 - 06:00)
+  if (hour >= 20 && nowHour >= 1 && nowHour <= 6) {
+    return true;
+  }
+
+  const target = new Date(now);
+  target.setHours(hour, minute, 0, 0);
+  const elapsedMinutes = (now.getTime() - target.getTime()) / (1000 * 60);
+
+  // If more than 125 minutes passed since kickoff today
+  if (elapsedMinutes > 125 && elapsedMinutes < 600) {
+    return true;
+  }
+
+  return false;
+}
+
 function getSecondsUntilFeatured(title?: string): number {
-  if (!title) return 0;
+  if (!title || isFeaturedTimeFinished(title)) return 0;
 
   const normalized = title.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
   const match = normalized.match(/(\d{1,2}):(\d{2})/);
@@ -70,12 +110,6 @@ function getSecondsUntilFeatured(title?: string): number {
   const target = new Date(now);
   target.setHours(hour, minute - 5, 0, 0);
 
-  // If kickoff was late night (e.g. 23:00) and it is now early morning (00:00 - 04:00), it already finished
-  if (hour >= 20 && now.getHours() <= 4) {
-    return 0;
-  }
-
-  // Only move to tomorrow if it is evening (after 18:00) and the match is early morning (00:00 - 05:00)
   if (target.getTime() <= now.getTime() && now.getHours() >= 18 && hour <= 5) {
     target.setDate(target.getDate() + 1);
   }
@@ -118,7 +152,13 @@ function Playback({
     </>
   );
 }
-export default function FeaturedStreams({ items }: { items: FeaturedItem[] | null }) {
+export default function FeaturedStreams({
+  items,
+  matches = [],
+}: {
+  items: FeaturedItem[] | null;
+  matches?: Match[];
+}) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [serverIdx, setServerIdx] = useState(0);
   const [started, setStarted] = useState(false);
@@ -188,8 +228,24 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
   const server = current.servers[safeIdx];
   const viewers = viewersOf(liveCounts, current.id);
   const hasScheduledTime = /\d{1,2}:\d{2}/.test(current.title);
-  const isWaitingForKickoff = secondsLeft > 0;
   const teams = parseFeaturedTeams(current.title);
+
+  // Try to find matching finished match from matches list to display its real final score
+  const matchedGame = matches.find((m) => {
+    if (!teams.hasVs) return false;
+    const h = m.homeTeam.name.toLowerCase();
+    const a = m.awayTeam.name.toLowerCase();
+    const t1 = teams.home.toLowerCase();
+    const t2 = teams.away.toLowerCase();
+    return (h.includes(t1) || t1.includes(h) || a.includes(t1) || t1.includes(a)) &&
+           (h.includes(t2) || t2.includes(h) || a.includes(t2) || t2.includes(a));
+  });
+
+  const isFinished =
+    (matchedGame && matchedGame.status === 'finished') ||
+    (hasScheduledTime && isFeaturedTimeFinished(current.title));
+
+  const isWaitingForKickoff = !isFinished && secondsLeft > 0;
 
   const hours = Math.floor(secondsLeft / 3600);
   const mins = Math.floor((secondsLeft % 3600) / 60);
@@ -223,14 +279,16 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
     <div className="glass-card overflow-hidden border border-white/10 mb-6">
       <div className="flex items-center justify-between gap-3 px-4 py-3 bg-bg-800/80 border-b border-white/5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2.5 h-2.5 rounded-full bg-live-500 animate-pulse shrink-0" />
+          {!isFinished && (
+            <span className="w-2.5 h-2.5 rounded-full bg-live-500 animate-pulse shrink-0" />
+          )}
           <Tv className="w-4 h-4 text-accent-400 shrink-0" />
           <span className="text-sm font-bold text-white truncate" dir="auto">
             {current.title}
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {viewers >= MIN_VIEWERS_TO_SHOW && (
+          {!isFinished && viewers >= MIN_VIEWERS_TO_SHOW && (
             <span
               className="flex items-center gap-1 text-[11px] text-slatey-300 bg-bg-600/60 rounded-full px-2.5 py-0.5"
               title="ئێستا سەیری دەکەن"
@@ -239,7 +297,12 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
               {viewers} بینەر
             </span>
           )}
-          {isWaitingForKickoff ? (
+          {isFinished ? (
+            <span className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-bg-600 text-slatey-300 border border-white/10">
+              <CheckCircle2 className="w-3 h-3 text-[#C6F432]" />
+              کۆتایی هات
+            </span>
+          ) : isWaitingForKickoff ? (
             <span className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-accent-500/15 text-accent-400">
               <Clock className="w-3 h-3" />
               ئامادەکراوە
@@ -274,7 +337,66 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
       )}
 
       <div className="relative w-full aspect-video max-h-[460px] bg-black">
-        {isWaitingForKickoff ? (
+        {isFinished ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
+            <svg
+              className="absolute inset-0 w-full h-full opacity-[0.07] pointer-events-none"
+              viewBox="0 0 800 450"
+              fill="none"
+              xmlns="http://w3.org"
+              preserveAspectRatio="xMidYMid slice"
+            >
+              <rect x="30" y="25" width="740" height="400" rx="8" stroke="#C6F432" strokeWidth="3" />
+              <line x1="400" y1="25" x2="400" y2="425" stroke="#C6F432" strokeWidth="3" />
+              <circle cx="400" cy="225" r="65" stroke="#C6F432" strokeWidth="3" />
+              <circle cx="400" cy="225" r="6" fill="#C6F432" />
+            </svg>
+
+            <img
+              src="/icon-192.png"
+              alt="Derby"
+              className="absolute top-3 right-3 sm:top-4 sm:right-4 w-8 h-8 sm:w-10 sm:h-10 object-contain opacity-90"
+            />
+
+            <div className="relative z-10 flex flex-col items-center gap-3 text-center w-full max-w-lg px-2">
+              <span className="text-xs font-bold text-[#C6F432] bg-[#C6F432]/10 border border-[#C6F432]/30 px-3 py-1 rounded-full">
+                کۆتایی هات
+              </span>
+
+              {matchedGame ? (
+                <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
+                  <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
+                    {matchedGame.homeTeam.name}
+                  </span>
+                  <span className="text-white font-extrabold text-3xl sm:text-5xl tracking-wider shrink-0">
+                    {matchedGame.homeScore ?? 0} - {matchedGame.awayScore ?? 0}
+                  </span>
+                  <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
+                    {matchedGame.awayTeam.name}
+                  </span>
+                </div>
+              ) : teams.hasVs ? (
+                <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
+                  <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
+                    {teams.home}
+                  </span>
+                  <span className="text-[#C6F432] font-extrabold text-xl sm:text-2xl shrink-0">
+                    VS
+                  </span>
+                  <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
+                    {teams.away}
+                  </span>
+                </div>
+              ) : (
+                <p className="text-white font-bold text-base sm:text-xl">{current.title}</p>
+              )}
+
+              <p className="text-slatey-400 text-xs sm:text-sm">
+                پەخشی ڕاستەوخۆی ئەم یارییە کۆتایی هاتووە
+              </p>
+            </div>
+          </div>
+        ) : isWaitingForKickoff ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
             <svg
               className="absolute inset-0 w-full h-full opacity-[0.07] pointer-events-none"
@@ -350,11 +472,11 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
       </div>
 
       {/* Share Match Button */}
-      <div className="px-4 pt-3 flex justify-end bg-bg-800/40">
+      <div className="px-4 pt-3 pb-2 flex justify-end bg-bg-800/40">
         <ShareMatchButton title={current.title} />
       </div>
 
-      {!isWaitingForKickoff && (current.servers.length > 1 || started || hasScheduledTime) && (
+      {!isFinished && !isWaitingForKickoff && (current.servers.length > 1 || started || hasScheduledTime) && (
         <div className="px-4 py-3 border-t border-white/5 bg-bg-800/40">
           <div className="flex flex-wrap items-center gap-2">
             {current.servers.length > 1 &&
@@ -394,8 +516,8 @@ export default function FeaturedStreams({ items }: { items: FeaturedItem[] | nul
         </div>
       )}
 
-      {/* Match Prediction Poll for scheduled featured games */}
-      {hasScheduledTime && (
+      {/* Match Prediction Poll (Automatically hidden when finished) */}
+      {!isFinished && hasScheduledTime && (
         <div className="px-4 pt-3 pb-1 border-t border-white/5 bg-bg-800/40">
           <MatchPoll
             matchId={current.id}
