@@ -3,7 +3,6 @@ import type { StreamLink } from '@/data/streamUrls';
 import { classifyStream } from '@/data/streamKinds';
 import HlsPlayer from '@/components/HlsPlayer';
 import MatchPoll from '@/components/MatchPoll';
-import MatchResultCard from '@/components/MatchResultCard';
 import ShareMatchButton from '@/components/ShareMatchButton';
 import { ShieldCheck, Radio, Play, RefreshCw, Eye, Clock, CheckCircle2 } from 'lucide-react';
 import {
@@ -15,23 +14,16 @@ import {
 } from '@/data/liveViewers';
 
 interface VideoPlayerProps {
-  /** Old single-link prop (still supported) */
   streamUrl?: string;
-  /** New: several links for one match */
   streams?: StreamLink[];
   matchTitle: string;
-  /** Optional, used for the poster before playing */
   homeName?: string;
   awayName?: string;
-  /** Any element, e.g. <TeamLogo ... /> */
   homeLogo?: ReactNode;
   awayLogo?: ReactNode;
   timeLabel?: string;
-  /** Called once when the visitor presses play (used to count views) */
   onPlay?: () => void;
-  /** Match id: used to count how many people are watching right now */
   streamId?: string;
-  /** Match status: upcoming | live | finished */
   status?: 'upcoming' | 'live' | 'finished';
   homeScore?: number | string;
   awayScore?: number | string;
@@ -259,7 +251,6 @@ export default function VideoPlayer({
           )
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
-            {/* Pitch lines */}
             <svg
               className="absolute inset-0 w-full h-full opacity-[0.07] pointer-events-none"
               viewBox="0 0 800 450"
@@ -275,7 +266,6 @@ export default function VideoPlayer({
               <rect x="660" y="115" width="110" height="220" stroke="#C6F432" strokeWidth="3" />
             </svg>
 
-            {/* Derby Watermark Logo on Finished Screen */}
             {isFinished && (
               <img
                 src="/icon-192.png"
@@ -285,7 +275,6 @@ export default function VideoPlayer({
             )}
 
             <div className="relative z-10 flex flex-col items-center text-center gap-3 sm:gap-4 w-full max-w-lg">
-              {/* Teams */}
               {homeName && awayName ? (
                 <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
                   <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
@@ -381,19 +370,6 @@ export default function VideoPlayer({
           matchId={streamId || matchTitle}
           homeName={homeName}
           awayName={awayName}
-        />
-      )}
-
-      {/* Story Result Card */}
-      {homeName && awayName && (
-        <MatchResultCard
-          homeName={homeName}
-          awayName={awayName}
-          homeLogo={homeLogo}
-          awayLogo={awayLogo}
-          homeScore={isFinished || status === 'live' ? homeScore : undefined}
-          awayScore={isFinished || status === 'live' ? awayScore : undefined}
-          statusLabel={isFinished ? 'ئەنجامی کۆتایی' : timeLabel}
         />
       )}
 
