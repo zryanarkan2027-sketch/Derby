@@ -228,7 +228,6 @@ export default function FeaturedStreams({
   const hasScheduledTime = /\d{1,2}:\d{2}/.test(current.title);
   const teams = parseFeaturedTeams(current.title);
 
-  // Match by team names OR by exact kickoff time if only one match was at that hour
   const timeMatch = current.title.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString()).match(/(\d{1,2}:\d{2})/);
   const matchedGame =
     matches.find((m) => {
@@ -359,13 +358,14 @@ export default function FeaturedStreams({
               <rect x="660" y="115" width="110" height="220" stroke="#C6F432" strokeWidth="3" />
             </svg>
 
-            <img
-              src="/icon-192.png"
-              alt="Derby"
-              className="absolute top-3 right-3 sm:top-4 sm:right-4 w-7 h-7 sm:w-9 sm:h-9 object-contain opacity-90"
-            />
+            <div className="relative z-10 flex flex-col items-center gap-2 sm:gap-3 text-center w-full max-w-lg px-2">
+              {/* Derby Logo centered above the score */}
+              <img
+                src="/icon-192.png"
+                alt="Derby"
+                className="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow-md"
+              />
 
-            <div className="relative z-10 flex flex-col items-center gap-3 text-center w-full max-w-lg px-2">
               {matchedGame ? (
                 <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
                   <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
