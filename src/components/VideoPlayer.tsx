@@ -300,7 +300,7 @@ export default function VideoPlayer({
                         <span className="text-[11px] font-bold text-[#C6F432] bg-[#C6F432]/10 border border-[#C6F432]/30 px-2.5 py-0.5 rounded-full mb-1">
                           کۆتایی هات
                         </span>
-                        <span dir="ltr" className="text-white font-extrabold text-3xl sm:text-5xl tracking-wider">
+                        <span className="text-white font-extrabold text-3xl sm:text-5xl tracking-wider">
                           {homeScore ?? 0} - {awayScore ?? 0}
                         </span>
                       </>
