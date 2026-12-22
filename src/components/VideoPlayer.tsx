@@ -266,15 +266,16 @@ export default function VideoPlayer({
               <rect x="660" y="115" width="110" height="220" stroke="#C6F432" strokeWidth="3" />
             </svg>
 
-            {isFinished && (
-              <img
-                src="/icon-192.png"
-                alt="Derby"
-                className="absolute top-3 right-3 sm:top-4 sm:right-4 w-7 h-7 sm:w-9 sm:h-9 object-contain opacity-90"
-              />
-            )}
+            <div className="relative z-10 flex flex-col items-center text-center gap-2 sm:gap-3 w-full max-w-lg">
+              {/* Derby Logo centered above the score */}
+              {isFinished && (
+                <img
+                  src="/icon-192.png"
+                  alt="Derby"
+                  className="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow-md"
+                />
+              )}
 
-            <div className="relative z-10 flex flex-col items-center text-center gap-3 sm:gap-4 w-full max-w-lg">
               {homeName && awayName ? (
                 <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
                   <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
