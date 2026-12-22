@@ -6,6 +6,7 @@ import type { Match } from '@/data/matches';
 import HlsPlayer from '@/components/HlsPlayer';
 import MatchPoll from '@/components/MatchPoll';
 import ShareMatchButton from '@/components/ShareMatchButton';
+import TeamLogo from '@/components/TeamLogo';
 import {
   useHeartbeat,
   useLiveCounts,
@@ -51,7 +52,6 @@ function parseFeaturedTeams(title: string): { home: string; away: string; hasVs:
   };
 }
 
-/** Checks if the scheduled match time has already passed by more than 2 hours (finished) */
 function isFeaturedTimeFinished(title?: string): boolean {
   if (!title) return false;
   const normalized = title.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
@@ -71,7 +71,6 @@ function isFeaturedTimeFinished(title?: string): boolean {
   const now = new Date(erbilNowStr);
   const nowHour = now.getHours();
 
-  // Late night game (e.g. 20:00 - 23:59) and it's now early morning (01:30 - 06:00)
   if (hour >= 20 && nowHour >= 1 && nowHour <= 6) {
     return true;
   }
@@ -80,7 +79,6 @@ function isFeaturedTimeFinished(title?: string): boolean {
   target.setHours(hour, minute, 0, 0);
   const elapsedMinutes = (now.getTime() - target.getTime()) / (1000 * 60);
 
-  // If more than 125 minutes passed since kickoff today
   if (elapsedMinutes > 125 && elapsedMinutes < 600) {
     return true;
   }
@@ -230,16 +228,23 @@ export default function FeaturedStreams({
   const hasScheduledTime = /\d{1,2}:\d{2}/.test(current.title);
   const teams = parseFeaturedTeams(current.title);
 
-  // Try to find matching finished match from matches list to display its real final score
-  const matchedGame = matches.find((m) => {
-    if (!teams.hasVs) return false;
-    const h = m.homeTeam.name.toLowerCase();
-    const a = m.awayTeam.name.toLowerCase();
-    const t1 = teams.home.toLowerCase();
-    const t2 = teams.away.toLowerCase();
-    return (h.includes(t1) || t1.includes(h) || a.includes(t1) || t1.includes(a)) &&
-           (h.includes(t2) || t2.includes(h) || a.includes(t2) || t2.includes(a));
-  });
+  // Match by team names OR by exact kickoff time if only one match was at that hour
+  const timeMatch = current.title.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString()).match(/(\d{1,2}:\d{2})/);
+  const matchedGame =
+    matches.find((m) => {
+      if (!teams.hasVs) return false;
+      const h = m.homeTeam.name.toLowerCase();
+      const a = m.awayTeam.name.toLowerCase();
+      const t1 = teams.home.toLowerCase();
+      const t2 = teams.away.toLowerCase();
+      return (
+        (h.includes(t1) || t1.includes(h) || a.includes(t1) || t1.includes(a)) &&
+        (h.includes(t2) || t2.includes(h) || a.includes(t2) || t2.includes(a))
+      );
+    }) ??
+    (timeMatch
+      ? matches.find((m) => m.kickoffTime === timeMatch[1] && m.status === 'finished')
+      : undefined);
 
   const isFinished =
     (matchedGame && matchedGame.status === 'finished') ||
@@ -338,7 +343,7 @@ export default function FeaturedStreams({
 
       <div className="relative w-full aspect-video max-h-[460px] bg-black">
         {isFinished ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 sm:gap-4 p-4 bg-gradient-to-br from-bg-800 via-bg-900 to-bg-900">
             <svg
               className="absolute inset-0 w-full h-full opacity-[0.07] pointer-events-none"
               viewBox="0 0 800 450"
@@ -350,42 +355,58 @@ export default function FeaturedStreams({
               <line x1="400" y1="25" x2="400" y2="425" stroke="#C6F432" strokeWidth="3" />
               <circle cx="400" cy="225" r="65" stroke="#C6F432" strokeWidth="3" />
               <circle cx="400" cy="225" r="6" fill="#C6F432" />
+              <rect x="30" y="115" width="110" height="220" stroke="#C6F432" strokeWidth="3" />
+              <rect x="660" y="115" width="110" height="220" stroke="#C6F432" strokeWidth="3" />
             </svg>
 
             <img
               src="/icon-192.png"
               alt="Derby"
-              className="absolute top-3 right-3 sm:top-4 sm:right-4 w-8 h-8 sm:w-10 sm:h-10 object-contain opacity-90"
+              className="absolute top-3 right-3 sm:top-4 sm:right-4 w-7 h-7 sm:w-9 sm:h-9 object-contain opacity-90"
             />
 
             <div className="relative z-10 flex flex-col items-center gap-3 text-center w-full max-w-lg px-2">
-              <span className="text-xs font-bold text-[#C6F432] bg-[#C6F432]/10 border border-[#C6F432]/30 px-3 py-1 rounded-full">
-                کۆتایی هات
-              </span>
-
               {matchedGame ? (
                 <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
-                  <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
-                    {matchedGame.homeTeam.name}
-                  </span>
-                  <span className="text-white font-extrabold text-3xl sm:text-5xl tracking-wider shrink-0">
-                    {matchedGame.homeScore ?? 0} - {matchedGame.awayScore ?? 0}
-                  </span>
-                  <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
-                    {matchedGame.awayTeam.name}
-                  </span>
+                  <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
+                    <TeamLogo team={matchedGame.homeTeam} size={56} />
+                    <span className="text-white font-bold text-xs sm:text-sm truncate max-w-full">
+                      {matchedGame.homeTeam.name}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center shrink-0">
+                    <span className="text-[11px] font-bold text-[#C6F432] bg-[#C6F432]/10 border border-[#C6F432]/30 px-2.5 py-0.5 rounded-full mb-1">
+                      کۆتایی هات
+                    </span>
+                    <span className="text-white font-extrabold text-3xl sm:text-5xl tracking-wider">
+                      {matchedGame.homeScore ?? 0} - {matchedGame.awayScore ?? 0}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
+                    <TeamLogo team={matchedGame.awayTeam} size={56} />
+                    <span className="text-white font-bold text-xs sm:text-sm truncate max-w-full">
+                      {matchedGame.awayTeam.name}
+                    </span>
+                  </div>
                 </div>
               ) : teams.hasVs ? (
-                <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
-                  <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
-                    {teams.home}
+                <div className="flex flex-col items-center gap-2 w-full">
+                  <span className="text-[11px] font-bold text-[#C6F432] bg-[#C6F432]/10 border border-[#C6F432]/30 px-2.5 py-0.5 rounded-full">
+                    کۆتایی هات
                   </span>
-                  <span className="text-[#C6F432] font-extrabold text-xl sm:text-2xl shrink-0">
-                    VS
-                  </span>
-                  <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
-                    {teams.away}
-                  </span>
+                  <div className="flex items-center justify-center gap-4 sm:gap-8 w-full">
+                    <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
+                      {teams.home}
+                    </span>
+                    <span className="text-[#C6F432] font-extrabold text-xl sm:text-2xl shrink-0">
+                      VS
+                    </span>
+                    <span className="text-white font-bold text-sm sm:text-xl flex-1 text-center truncate">
+                      {teams.away}
+                    </span>
+                  </div>
                 </div>
               ) : (
                 <p className="text-white font-bold text-base sm:text-xl">{current.title}</p>
